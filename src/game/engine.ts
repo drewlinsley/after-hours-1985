@@ -13,6 +13,7 @@ import {
   BTN_JUMP,
   BTN_LEFT,
   BTN_RIGHT,
+  BTN_SPECIAL,
   BTN_START,
   BTN_UP,
   INVULN_RESPAWN_FRAMES,
@@ -31,6 +32,7 @@ import { EGO_ENCOUNTERS, getEgoLabel, PROLOGUE_BRAGS } from './egoChoices';
 import { generateFeverDreamRun, type FeverDreamRun } from './feverDream';
 import { applyLiveFeverScenario, type LiveFeverScenario } from './feverDreamApi';
 import { createFinaleState, stepFinale, type FinaleState } from './finale';
+import { getNycCameo, getNycCameoLine } from './nycCameos';
 import { getScorseseCameoX, getScorseseRant } from './scorseseCameo';
 import { SHOPS } from './shop';
 import { STAGES } from './stages';
@@ -123,6 +125,7 @@ export class GameEngine {
     archetype: EnemyArchetype;
     name: string;
     taunt: string;
+    transformTimer: number; // > 32 = romantic bedroom intro beside bed; <= 32 = lightning mutation -> full monster fight!
   } | null = null;
   public paused = false;
 
@@ -645,7 +648,7 @@ export class GameEngine {
     name: string,
     taunt: string
   ): void {
-    this.monsterAmbush = { encounterId, archetype, name, taunt };
+    this.monsterAmbush = { encounterId, archetype, name, taunt, transformTimer: 75 };
     this.mode = 'PLAYING';
     this.locked = true;
     this.cameraX = 0;
@@ -658,8 +661,8 @@ export class GameEngine {
 
     const players = this.fighters.filter((f) => f.team === 'player');
     players.forEach((p, idx) => {
-      p.x = 128 + idx * 42;
-      p.y = 266 + (idx % 2) * 24;
+      p.x = 240 + idx * 38;
+      p.y = 266 + (idx % 2) * 20;
       p.z = 0;
       p.vx = 0;
       p.vy = 0;
@@ -667,24 +670,25 @@ export class GameEngine {
       p.facing = 1;
       p.state = 'idle';
       p.stateTimer = 0;
-      p.invulnTimer = 45;
+      p.invulnTimer = 85;
     });
-    const boss = this.createEnemyFighter(archetype, 504, 272, true, name);
+    const boss = this.createEnemyFighter(archetype, 400, 268, true, name);
+    boss.aiActionCooldown = 78;
     this.fighters = [...players, boss];
 
-    this.screenFlashColor = '#ff1744';
-    this.screenFlashAlpha = 0.5;
-    this.screenShake = 11;
-    this.emitMusic('softee_boss');
-    this.pendingEvents.push({ type: 'sfx', sfx: 'ego_unhinged' });
+    this.screenFlashColor = '#ff4d94';
+    this.screenFlashAlpha = 0.28;
+    this.screenShake = 4;
+    this.emitMusic('junes_basement');
+    this.pendingEvents.push({ type: 'sfx', sfx: 'ego_spicy' });
     this.bubbles.push({
       id: this.nextId(),
-      x: boss.x,
-      y: boss.y - 96,
-      text: `${name}: ${taunt}`,
-      timer: 140,
-      maxTimer: 140,
-      color: '#ff2e88',
+      x: 256,
+      y: 196,
+      text: 'PAUL: "WHOA... THIS NIGHT IS FINALLY TURNING AROUND..."',
+      timer: 55,
+      maxTimer: 55,
+      color: '#ff77b7',
     });
   }
 
@@ -1092,6 +1096,19 @@ export class GameEngine {
     } else if (p0.pressed & BTN_DOWN) {
       this.egoCursor = (this.egoCursor + 1) % optCount;
       this.pendingEvents.push({ type: 'sfx', sfx: 'pickup' });
+    } else if (p0.pressed & BTN_LEFT) {
+      this.egoCursor = this.egoCursor % 2 === 1 ? this.egoCursor - 1 : (this.egoCursor + optCount - 1) % optCount;
+      this.pendingEvents.push({ type: 'sfx', sfx: 'pickup' });
+    } else if (p0.pressed & BTN_RIGHT) {
+      this.egoCursor = this.egoCursor % 2 === 0 && this.egoCursor + 1 < optCount ? this.egoCursor + 1 : (this.egoCursor + 1) % optCount;
+      this.pendingEvents.push({ type: 'sfx', sfx: 'pickup' });
+    }
+
+    // Until Dawn 1-press PANIC / L shortcut: jump straight into KISS -> BEDROOM HORROR LEVEL!
+    let quickConfirm = false;
+    if ((p0.pressed & BTN_SPECIAL) && optCount >= 4) {
+      this.egoCursor = 3;
+      quickConfirm = true;
     }
 
     // Remote players can vote via Up/Down/Attack as well
@@ -1104,7 +1121,7 @@ export class GameEngine {
       }
     }
 
-    if ((p0.pressed & (BTN_ATTACK | BTN_START | BTN_JUMP)) || (isMultiPlayer && this.egoTimer <= 0)) {
+    if (quickConfirm || (p0.pressed & (BTN_ATTACK | BTN_START | BTN_JUMP)) || (isMultiPlayer && this.egoTimer <= 0)) {
       this.egoVotes[0] = this.egoCursor;
       const counts = new Array<number>(optCount).fill(0);
       for (const v of Object.values(this.egoVotes)) {
@@ -1239,6 +1256,46 @@ export class GameEngine {
       applyPlayerInput(combatCtx, p, inp);
     }
 
+    // Bedroom Horror Level Transformation Sequence (75 -> 0): romantic beat beside bed -> lightning mutation!
+    if (this.monsterAmbush && this.monsterAmbush.transformTimer > 0) {
+      this.monsterAmbush.transformTimer--;
+      const boss = this.fighters.find((f) => f.team === 'enemy');
+      if (boss) {
+        boss.animTime += 1 / 60;
+        boss.vx = 0;
+        boss.vy = 0;
+        boss.state = 'idle';
+      }
+      for (const p of players) {
+        p.animTime += 1 / 60;
+      }
+      if (this.monsterAmbush.transformTimer === 32) {
+        this.screenFlashColor = '#ff1744';
+        this.screenFlashAlpha = 0.65;
+        this.screenShake = 12;
+        this.emitMusic('softee_boss');
+        this.pendingEvents.push({ type: 'sfx', sfx: 'ego_unhinged' });
+        if (boss) {
+          boss.x = 468;
+          boss.state = 'windup';
+          boss.stateTimer = 20;
+        }
+        for (const p of players) {
+          p.x = Math.min(p.x, 180);
+        }
+        this.bubbles.push({
+          id: this.nextId(),
+          x: boss?.x ?? 450,
+          y: 174,
+          text: `${this.monsterAmbush.name}: ${this.monsterAmbush.taunt}`,
+          timer: 145,
+          maxTimer: 145,
+          color: '#ff2e88',
+        });
+      }
+      return;
+    }
+
     // 2. Enemy AI, Combat Physics, Hazards
     stepEnemyAI(combatCtx, this.crazyAggro);
     stepCombatAndPhysics(combatCtx);
@@ -1285,35 +1342,35 @@ export class GameEngine {
       }
     }
 
-    // Martin Scorsese VIP Table Cameo Interaction ("DIRECTOR'S MANIC BLESSING")!
+    // Martin Scorsese & 1980s NYC Background Cameo Interactions ("DIRECTOR / CAMEO BLESSING")!
     if (this.scorseseCooldown > 0) this.scorseseCooldown--;
     const scorseseX = getScorseseCameoX(st.theme);
-    if (scorseseX !== null && this.scorseseCooldown <= 0) {
-      const nearMarty = players.filter(
-        (p) => p.state !== 'ko' && Math.abs(p.x - scorseseX) < 88 && p.y <= 240
+    const nycCameo = scorseseX === null ? getNycCameo(st.theme) : null;
+    const activeCameoX = scorseseX ?? nycCameo?.worldX ?? null;
+    if (!this.monsterAmbush && activeCameoX !== null && this.scorseseCooldown <= 0) {
+      const nearCameo = players.filter(
+        (p) => p.state !== 'ko' && Math.abs(p.x - activeCameoX) < 88 && p.y <= 240
       );
-      if (nearMarty.length > 0) {
+      if (nearCameo.length > 0) {
         this.scorseseCooldown = 540;
         this.screenShake = Math.max(this.screenShake, 5);
         this.screenFlashColor = '#ffffff';
         this.screenFlashAlpha = Math.max(this.screenFlashAlpha, 0.22);
         this.pendingEvents.push({ type: 'sfx', sfx: 'ego_unhinged' });
-        for (const p of nearMarty) {
+        for (const p of nearCameo) {
           p.panic = Math.min(100, p.panic + 35);
           this.score += Math.round(500 * this.egoMultiplier);
         }
-        // Brief spotlight jolt to nearby enemies!
         for (const enemy of this.fighters) {
-          if (enemy.team === 'enemy' && enemy.state !== 'ko' && Math.abs(enemy.x - scorseseX) < 165) {
+          if (enemy.team === 'enemy' && enemy.state !== 'ko' && Math.abs(enemy.x - activeCameoX) < 165) {
             enemy.flashTimer = 12;
-            enemy.vx += enemy.x >= scorseseX ? 3.5 : -3.5;
+            enemy.vx += enemy.x >= activeCameoX ? 3.5 : -3.5;
           }
         }
-        // Sparkling white powder & spotlight burst off Marty's glass table!
         for (let i = 0; i < 14; i++) {
           const ang = (Math.PI * 2 * i) / 14;
           this.particles.push({
-            x: scorseseX + (Math.random() - 0.5) * 28,
+            x: activeCameoX + (Math.random() - 0.5) * 28,
             y: 196,
             z: 22 + Math.random() * 14,
             vx: Math.cos(ang) * (1.8 + Math.random() * 2.2),
@@ -1327,14 +1384,17 @@ export class GameEngine {
             kind: 'spark',
           });
         }
+        const cameoText = scorseseX !== null
+          ? `MARTY: ${getScorseseRant(this.tick)} (+35 PANIC!)`
+          : `${nycCameo!.speaker.split(' ')[0]}: ${getNycCameoLine(nycCameo!, this.tick)} (+35 PANIC!)`;
         this.bubbles.push({
           id: this.nextId(),
-          x: scorseseX,
+          x: activeCameoX,
           y: 162,
-          text: `MARTY: ${getScorseseRant(this.tick)} (+35 PANIC!)`,
+          text: cameoText,
           timer: 130,
           maxTimer: 130,
-          color: '#ffae34',
+          color: nycCameo?.accentColor ?? '#ffae34',
         });
       }
     }
@@ -1400,31 +1460,36 @@ export class GameEngine {
 
       const livingMonsters = this.fighters.filter((f) => f.team === 'enemy' && f.state !== 'ko');
       if (livingMonsters.length === 0) {
-        // SUPER-MONSTER SLAIN!! SECRET CYOA SHORTCUT BRANCH UNLOCKED!
+        // BEDROOM HORROR SURVIVED!! KICK OPEN THE DOOR & GO BACK OUT INTO THE SOHO STREET!
         this.monsterAmbush = null;
         this.locked = false;
         this.hazards = [];
+        this.fighters = players;
         this.walletCents += 150;
         this.egoMultiplier = Math.min(5.0, +(this.egoMultiplier + 1.0).toFixed(1));
         this.score += Math.round(10000 * this.egoMultiplier);
-        this.egoAuditLog.push(`SLAYED ${ambush.name} -> SECRET CYOA SHORTCUT!!`);
+        this.egoAuditLog.push(`SURVIVED ${ambush.name}'S BEDROOM -> ESCAPED TO STREET!!`);
         this.screenFlashColor = '#46ff8a';
         this.screenFlashAlpha = 0.45;
         this.screenShake = 10;
         this.pendingEvents.push({ type: 'sfx', sfx: 'stage_clear' });
 
-        for (const p of players) {
+        players.forEach((p, idx) => {
           p.hp = p.maxHp;
           p.panic = p.maxPanic;
-          p.state = 'victory';
-        }
+          p.state = 'idle';
+          p.stateTimer = 0;
+          p.x = 128 + idx * 42;
+          p.y = 266 + (idx % 2) * 24;
+          p.invulnTimer = 70;
+        });
         this.bubbles.push({
           id: this.nextId(),
-          x: players[0]?.x ?? 220,
+          x: players[0]?.x ?? 200,
           y: 190,
-          text: `SLAIN ${ambush.name}!! +$1.50 & SECRET SHORTCUT UNLOCKED!!`,
-          timer: 180,
-          maxTimer: 180,
+          text: `ESCAPED ${ambush.name}'S BEDROOM!! +$1.50 & FULL HP -> OUT TO THE STREET!!`,
+          timer: 190,
+          maxTimer: 190,
           color: '#46ff8a',
         });
 
@@ -1432,9 +1497,10 @@ export class GameEngine {
           this.startFinaleStage(false);
           if (this.finale) this.finale.plasterArmor = 4;
         } else {
-          this.activeWaveIndex = st.waves.length;
-          this.mode = 'STAGE_CLEAR';
-          this.stageClearTimer = 210;
+          // Go straight back out into the SoHo street level!
+          this.mode = 'PLAYING';
+          this.stageBannerTimer = 180;
+          this.emitMusic(st.musicTrack);
         }
         return;
       }

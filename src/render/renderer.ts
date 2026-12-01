@@ -1,6 +1,7 @@
 import { getComboHeatLevel, VIEW_H, VIEW_W } from '../game/constants';
 import type { GameEngine } from '../game/engine';
 import { drawStageBackground } from './backgrounds';
+import { drawBedroomArena } from './bedroomRenderer';
 import { drawFighter, drawProp, drawVehicleHazard } from './characterArt';
 import {
   drawCharSelectScreen,
@@ -92,16 +93,19 @@ export class GameRenderer {
       );
     }
 
-    // Pass 1: Authentic 1985 NYC / SoHo Parallax Architecture & Light Anchors
-    const lights = drawStageBackground(
-      ctx,
-      stage,
-      camX,
-      engine.tick,
-      engine.windowMurderFlash,
-      engine.spotlightX,
-      engine.shopVisited
-    );
+    // Pass 1: Playable Bedroom Horror Interior OR Authentic 1985 NYC / SoHo Street Architecture
+    const inBedroom = engine.monsterAmbush !== null;
+    const lights = inBedroom
+      ? drawBedroomArena(ctx, engine)
+      : drawStageBackground(
+          ctx,
+          stage,
+          camX,
+          engine.tick,
+          engine.windowMurderFlash,
+          engine.spotlightX,
+          engine.shopVisited
+        );
 
     // Add dynamic glowing anchors for burning barrels, Hadouken fireballs, Power Moves & Heated-Up Players!
     const heatLevel = getComboHeatLevel(engine.comboHits);
@@ -156,8 +160,10 @@ export class GameRenderer {
       }
     }
 
-    // Pass 2: Wet-Asphalt Mirror Reflections of Neon Signs & Fighters
-    this.lighting.drawWetReflections(ctx, stage, engine.fighters, lights, camX, engine.tick);
+    // Pass 2: Wet-Asphalt Mirror Reflections of Neon Signs & Fighters (outdoor streets only)
+    if (!inBedroom) {
+      this.lighting.drawWetReflections(ctx, stage, engine.fighters, lights, camX, engine.tick);
+    }
 
     // Pass 3: Ground Shadows + Y-Depth-Sorted Fighters, Props & Vehicles
     const renderList: Array<{ y: number; draw: () => void }> = [];
@@ -174,12 +180,29 @@ export class GameRenderer {
           ctx.beginPath();
           ctx.ellipse(Math.round(sx), Math.round(f.y + 2), 18 * shadowScale, 6 * shadowScale, 0, 0, Math.PI * 2);
           ctx.fill();
-          drawFighter(ctx, f, sx, f.y, pal.rimTint, false, f.team === 'player' ? heatLevel : 0);
+          // During the romantic bedroom intro (transformTimer > 32), render her human disguise beside the bed!
+          if (inBedroom && f.archetype.startsWith('monster_') && (engine.monsterAmbush?.transformTimer ?? 0) > 32) {
+            const humanArch =
+              f.archetype === 'monster_kiki'
+                ? 'kiki'
+                : f.archetype === 'monster_julie'
+                ? 'boss_julie'
+                : f.archetype === 'monster_punk'
+                ? 'boss_mohawk_queen'
+                : f.archetype === 'monster_gail'
+                ? 'boss_gail'
+                : 'boss_julie';
+            const disguise = { ...f, archetype: humanArch } as typeof f;
+            drawFighter(ctx, disguise, sx, f.y, '#ff77b7', false, 0);
+          } else {
+            drawFighter(ctx, f, sx, f.y, pal.rimTint, false, f.team === 'player' ? heatLevel : 0);
+          }
         },
       });
     }
 
     for (const p of engine.props) {
+      if (inBedroom && !p.thrown) continue;
       const sx = p.x - camX;
       if (sx < -60 || sx > VIEW_W + 60) continue;
       renderList.push({
@@ -269,8 +292,10 @@ export class GameRenderer {
       ctx.restore();
     }
 
-    // Pass 6: Multi-Depth Atmospheric Rain & Puddle Ripples
-    this.lighting.drawAtmosphericRain(ctx, stage.rainIntensity, camX, engine.tick);
+    // Pass 6: Multi-Depth Atmospheric Rain & Puddle Ripples (outdoors only!)
+    if (!inBedroom) {
+      this.lighting.drawAtmosphericRain(ctx, stage.rainIntensity, camX, engine.tick);
+    }
 
     // Screen Flash (gunshots, plaster shatter)
     if (engine.screenFlashAlpha > 0.01) {

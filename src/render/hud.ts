@@ -30,7 +30,10 @@ export function drawArcadeHUD(ctx: CanvasRenderingContext2D, engine: GameEngine)
     let objText = `GOAL: ${engine.currentStage.objective}`;
     let objColor = '#46ff8a';
     if (engine.monsterAmbush) {
-      objText = `SECRET MONSTER: SLAY ${engine.monsterAmbush.name} (+$1.50 & SHORTCUT) · JUMP [K] ON HEAD-BITE!`;
+      objText =
+        engine.monsterAmbush.transformTimer > 32
+          ? 'HER BEDROOM: WAIT A SECOND... SOMETHING FEELS WRONG!!'
+          : `BEDROOM HORROR: BEAT ${engine.monsterAmbush.name} TO ESCAPE TO THE STREET! JUMP [JMP] ON HEAD-BITE!`;
       objColor = Math.floor(engine.tick / 14) % 2 === 0 ? '#ff3355' : '#ffae34';
     } else if (softee) {
       objText = 'BOSS GOAL: THROW PLASTER BAGELS INTO THE OPEN MISTER SOFTEE WINDOW & BEAT GAIL!';
@@ -62,7 +65,7 @@ export function drawArcadeHUD(ctx: CanvasRenderingContext2D, engine: GameEngine)
     ctx.strokeRect(42, 76, 556, 62);
     drawPixelText(ctx, `${engine.currentStage.clock}  ·  ${engine.currentStage.title}`, VIEW_W / 2, 84, 2, '#ffae34', 'center', '#05060f');
     drawPixelText(ctx, engine.currentStage.objective, VIEW_W / 2, 108, 1, '#46ff8a', 'center', '#05060f');
-    drawPixelText(ctx, 'SF MOVES: DOWN,FWD+J FIREBALL · FWD,DOWN,FWD+J UPPERCUT · DOWN,BACK+K HURRICANE', VIEW_W / 2, 123, 1, '#2cf2ff', 'center', null);
+    drawPixelText(ctx, 'SF MOVES: DOWN,FWD+ATK FIREBALL · DOWN,UP+ATK UPPERCUT · DOWN,BACK+JMP HURRICANE', VIEW_W / 2, 123, 1, '#2cf2ff', 'center', null);
     ctx.restore();
   }
 
@@ -211,7 +214,7 @@ export function drawArcadeHUD(ctx: CanvasRenderingContext2D, engine: GameEngine)
     ctx.fillRect(8, VIEW_H - 17, 456, 13);
     drawPixelText(
       ctx,
-      'SF MOVES: D,FWD+J FIREBALL · D,UP+J SHORYUKEN · D,BACK+K HURRICANE',
+      'MOVES: D,FWD+ATK FIREBALL · D,UP+ATK UPPERCUT · D,BACK+JMP HURRICANE',
       14,
       VIEW_H - 14,
       1,

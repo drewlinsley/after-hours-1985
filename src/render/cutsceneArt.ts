@@ -750,40 +750,21 @@ export function drawEgoChoiceScreen(ctx: CanvasRenderingContext2D, engine: GameE
   const enc = engine.getEgoEncounterDef(engine.egoEncounterId);
   if (!enc) return;
 
-  ctx.fillStyle = '#080714';
-  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
-
-  const glow = ctx.createRadialGradient(104, 154, 10, 104, 154, 210);
-  glow.addColorStop(0, 'rgba(255, 46, 136, 0.34)');
-  glow.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
-
-  // Header Banner
-  ctx.fillStyle = '#150d26';
-  ctx.fillRect(16, 12, 608, 36);
-  ctx.strokeStyle = '#ff2e88';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(16, 12, 608, 36);
-  drawPixelText(ctx, `RISK / REWARD CHOICE · ${enc.location}`, 28, 20, 1, '#ffae34', 'left', '#05060f');
-  drawPixelText(
-    ctx,
-    `EGO: ${engine.egoMultiplier.toFixed(1)}X (${getEgoLabel(engine.egoMultiplier)})`,
-    610,
-    20,
-    1,
-    '#2cf2ff',
-    'right',
-    '#05060f'
-  );
-  drawPixelText(ctx, 'WILDER CHOICES = MORE CASH, FULL PANIC & BIGGER SCORE — BUT ANGRIER MOBS!', 28, 34, 1, '#ff85c0', 'left', null);
-
-  // Left Portrait & Explicit Stakes Card
-  ctx.fillStyle = '#101326';
-  ctx.fillRect(16, 56, 166, 266);
-  ctx.strokeStyle = '#2cf2ff';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(16, 56, 166, 266);
+  // Map each encounter to its full-bleed 16-bit SNES/Akira anime illustration!
+  const artKey: CutsceneArtKey =
+    enc.portrait === 'marcy'
+      ? 'cab_twenty'
+      : enc.portrait === 'kiki'
+      ? 'kiki_loft'
+      : enc.portrait === 'julie'
+      ? 'terminal_bar'
+      : enc.portrait === 'punk_girl'
+      ? 'club_berlin'
+      : enc.portrait === 'gail'
+      ? 'gail_mob'
+      : enc.portrait === 'june'
+      ? 'june_basement'
+      : 'cab_twenty';
 
   const portraitId: PortraitId =
     enc.portrait === 'marcy'
@@ -798,157 +779,202 @@ export function drawEgoChoiceScreen(ctx: CanvasRenderingContext2D, engine: GameE
       ? 'gail'
       : 'mohawk_queen';
 
-  const talking = engine.egoResolvedOption !== null;
-  drawPixelPortrait(ctx, portraitId, 35, 68, 128, engine.tick, talking, talking ? 'smug' : 'normal');
-  ctx.strokeStyle = '#ff2e88';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(35, 68, 128, 128);
+  // 1. FULL-BLEED UNTIL DAWN CINEMA FRAME (Anime/SNES Illustration + Letterbox Bars!)
+  ctx.fillStyle = '#05040b';
+  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 
-  drawPixelText(ctx, enc.character, 99, 206, 1, '#ffe58f', 'center', '#05060f');
-  drawPixelText(ctx, '--- CYOA STAKES ---', 99, 222, 1, '#2cf2ff', 'center', null);
-  drawPixelText(ctx, 'SAFE: +15 HP CALM', 99, 236, 1, '#46ff8a', 'center', null);
-  drawPixelText(ctx, 'SPICY: +$0.35 +PANIC', 99, 250, 1, '#ffae34', 'center', null);
-  drawPixelText(ctx, 'WILD: +$0.75 ENRAGED', 99, 264, 1, '#ff2e88', 'center', null);
-  drawPixelText(ctx, 'KISS: SUPER-MONSTER!', 99, 278, 1, '#ff3355', 'center', null);
-  drawPixelText(ctx, 'WIN=SHORTCUT LOSE=BITE', 99, 292, 1, '#d888ff', 'center', null);
-  drawPixelText(ctx, `WALLET: $${(engine.walletCents / 100).toFixed(2)}`, 99, 308, 1, '#46ff8a', 'center', null);
+  const drewArt = drawCinematicArtwork(ctx, artKey, 0, 26, VIEW_W, 250, engine.tick);
+  if (!drewArt) {
+    const bg = ctx.createLinearGradient(0, 26, 0, 276);
+    bg.addColorStop(0, '#140c24');
+    bg.addColorStop(1, '#290d24');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 26, VIEW_W, 250);
+  }
 
-  // Right Prompt & Choices
-  ctx.fillStyle = '#0e1122';
-  ctx.fillRect(194, 56, 430, 58);
-  ctx.strokeStyle = '#333b66';
-  ctx.strokeRect(194, 56, 430, 58);
-  drawWrappedPixelText(ctx, enc.prompt, 206, 63, 408, 1, '#eef3ff', 10);
+  // Dramatic noir vignette over the cinema frame so floating Until Dawn prompts pop cleanly!
+  const vig = ctx.createRadialGradient(VIEW_W / 2, 152, 70, VIEW_W / 2, 152, 340);
+  vig.addColorStop(0, 'rgba(6, 4, 14, 0.14)');
+  vig.addColorStop(1, 'rgba(4, 3, 10, 0.72)');
+  ctx.fillStyle = vig;
+  ctx.fillRect(0, 26, VIEW_W, 250);
+
+  // Top Cinema Letterbox Bar
+  ctx.fillStyle = '#06050e';
+  ctx.fillRect(0, 0, VIEW_W, 26);
+  ctx.fillStyle = '#ff2e88';
+  ctx.fillRect(0, 25, VIEW_W, 1);
+  drawPixelText(ctx, `INTERACTIVE SCENE · ${enc.location}`, 14, 9, 1, '#ffae34', 'left', null);
+  drawPixelText(
+    ctx,
+    `WALLET $${(engine.walletCents / 100).toFixed(2)}  ·  ${engine.egoMultiplier.toFixed(1)}X ${getEgoLabel(engine.egoMultiplier).split(' ')[0]}`,
+    VIEW_W - 14,
+    9,
+    1,
+    '#2cf2ff',
+    'right',
+    null
+  );
 
   const isCoop = engine.fighters.filter((f) => f.team === 'player').length > 1;
 
   if (engine.egoResolvedOption === null) {
-    const cardH = enc.options.length > 3 ? 47 : 60;
-    const cardStep = enc.options.length > 3 ? 51 : 66;
-    const startY = enc.options.length > 3 ? 120 : 126;
+    // 2. FLOATING UNTIL DAWN DECISION CARDS (2x2 Cinema Corners — Character Face Stays Visible in Center!)
+    const cardBoxes = [
+      { x: 18, y: 38, w: 286, h: 62, tag: '[1] STAY COOL', badge: 'SAFE · +15 HP', col: '#46ff8a' },
+      { x: 336, y: 38, w: 286, h: 62, tag: '[2] FLIRT', badge: '+$0.35 · +PANIC', col: '#ffae34' },
+      { x: 18, y: 198, w: 286, h: 66, tag: '[3] PROVOKE', badge: '+$0.75 · WILD MOB', col: '#ff2e88' },
+      {
+        x: 336,
+        y: 198,
+        w: 286,
+        h: 66,
+        tag: '[PANIC] KISS HER!!',
+        badge: 'BEDROOM LEVEL!',
+        col: Math.floor(engine.tick / 12) % 2 === 0 ? '#ff2a55' : '#d938ff',
+      },
+    ];
+
+    // Subtle Until Dawn Butterfly / Diamond Fate Pulse at center-top
+    const beat = Math.sin(engine.tick * 0.14) * 2;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255, 46, 136, 0.55)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(320, 140 - beat);
+    ctx.lineTo(332 + beat, 152);
+    ctx.lineTo(320, 164 + beat);
+    ctx.lineTo(308 - beat, 152);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
 
     enc.options.forEach((opt, idx) => {
-      const y = startY + idx * cardStep;
+      const box = cardBoxes[idx];
+      if (!box) return;
       const sel = engine.egoCursor === idx;
       const isSeduce = opt.tier === 'seduce';
-      const pulseSeduce = isSeduce && Math.floor(engine.tick / 14) % 2 === 0;
-      const tierCol = isSeduce
-        ? pulseSeduce
-          ? '#ff3355'
-          : '#d938ff'
-        : opt.tier === 'unhinged'
-        ? '#ff2e88'
-        : opt.tier === 'spicy'
-        ? '#ffae34'
-        : '#46ff8a';
-      const stakeSummary = isSeduce
-        ? 'SUPER-MONSTER BOSS!! WIN=+$1.50 & SHORTCUT · LOSE=HEAD BITTEN OFF!'
-        : opt.tier === 'unhinged'
-        ? '+$0.75 · FULL PANIC · +1.0X SCORE · ENRAGED MOBS!'
-        : opt.tier === 'spicy'
-        ? '+$0.35 · +35% PANIC · +0.5X SCORE · FASTER MOBS'
-        : `+15 HP HEAL · CALM STREETS · +${opt.points} PTS`;
 
       ctx.fillStyle = sel
-        ? hexWithAlpha(tierCol, 0.28)
+        ? hexWithAlpha(box.col, 0.34)
         : isSeduce
-        ? 'rgba(42, 8, 28, 0.92)'
-        : 'rgba(15, 18, 36, 0.9)';
-      ctx.fillRect(194, y, 430, cardH);
-      ctx.strokeStyle = sel ? tierCol : isSeduce ? '#7a1945' : '#2c3358';
-      ctx.lineWidth = sel ? 2.5 : isSeduce ? 1.5 : 1;
-      ctx.strokeRect(194, y, 430, cardH);
+        ? 'rgba(38, 6, 22, 0.86)'
+        : 'rgba(8, 9, 20, 0.84)';
+      ctx.fillRect(box.x, box.y, box.w, box.h);
+      ctx.strokeStyle = sel ? '#ffffff' : box.col;
+      ctx.lineWidth = sel ? 2.5 : 1.5;
+      ctx.strokeRect(box.x, box.y, box.w, box.h);
 
+      // Crisp action header + short consequence tag
+      drawPixelText(ctx, (sel ? '> ' : '') + box.tag, box.x + 8, box.y + 6, 1, sel ? '#ffffff' : box.col, 'left', '#05040b');
+      drawPixelText(ctx, box.badge, box.x + box.w - 8, box.y + 6, 1, box.col, 'right', '#05040b');
+
+      // Strip redundant prefix ("POLITE:", "TALK DIRTY:", etc.) so the line reads like pure dialogue!
+      const cleanLabel = opt.label.replace(/^(POLITE|TALK DIRTY|UNHINGED DARE|UNHINGED|SAFE|SPICY):\s*/i, '');
       drawWrappedPixelText(
         ctx,
-        (sel ? '> ' : '  ') + opt.label,
-        204,
-        y + 5,
-        408,
+        cleanLabel,
+        box.x + 8,
+        box.y + 20,
+        box.w - 16,
         1,
-        sel ? '#ffffff' : isSeduce ? '#ffc2d9' : '#b2bce0',
-        9
+        sel ? '#ffffff' : '#d2dcf5',
+        10
       );
-      drawPixelText(ctx, stakeSummary, 208, y + cardH - 13, 1, tierCol, 'left', null);
     });
 
+    // Bottom Cinema Subtitle Bar (Her spoken prompt + crisp interactive control hint)
+    ctx.fillStyle = '#070612';
+    ctx.fillRect(0, 276, VIEW_W, 84);
+    ctx.fillStyle = '#ff2e88';
+    ctx.fillRect(0, 276, VIEW_W, 2);
+
+    drawPixelPortrait(ctx, portraitId, 14, 286, 54, engine.tick, true, 'normal');
+    ctx.strokeStyle = '#ff2e88';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(14, 286, 54, 54);
+
+    drawPixelText(ctx, enc.character, 80, 284, 1, '#ffae34', 'left', null);
+    drawWrappedPixelText(ctx, enc.prompt, 80, 297, 546, 1, '#f4f7ff', 10);
+
     if (isCoop) {
-      const ratio = Math.max(0, Math.min(1, engine.egoTimer / 1500));
       const secs = Math.ceil(engine.egoTimer / 60);
-      ctx.fillStyle = '#181c30';
-      ctx.fillRect(16, 332, 608, 16);
-      ctx.fillStyle = ratio < 0.2 ? '#ff2e88' : '#2cf2ff';
-      ctx.fillRect(16, 332, Math.round(608 * ratio), 16);
-      drawPixelText(ctx, `CO-OP CHOICE TIMER: ${secs}S  ·  UP/DOWN + ENTER/TAP`, VIEW_W / 2, 336, 1, '#060812', 'center', null);
-    } else {
-      ctx.fillStyle = '#10241c';
-      ctx.fillRect(16, 332, 608, 16);
-      ctx.strokeStyle = '#46ff8a';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(16, 332, 608, 16);
       drawPixelText(
         ctx,
-        'CHOOSE YOUR PATH · UP/DOWN TO PICK · PRESS ENTER / J / TAP!',
-        VIEW_W / 2,
-        336,
+        `CO-OP VOTE (${secs}S) · ARROWS + ATK / TAP A CARD · [PANIC] = KISS -> BEDROOM`,
+        320,
+        345,
+        1,
+        '#2cf2ff',
+        'center',
+        null
+      );
+    } else {
+      drawPixelText(
+        ctx,
+        'ARROWS + [ATK] OR TAP A CARD TO DECIDE · PRESS [PANIC/L] TO KISS -> BEDROOM!',
+        320,
+        345,
         1,
         '#46ff8a',
         'center',
-        '#04100a'
+        null
       );
     }
   } else {
+    // 3. DRAMATIC CONSEQUENCE BEAT OVER FULL-BLEED CINEMA ART!
     const chosen = enc.options[engine.egoResolvedOption];
     const isSeduce = chosen.tier === 'seduce';
     const tierCol = isSeduce
-      ? '#ff3355'
+      ? '#ff2a55'
       : chosen.tier === 'unhinged'
       ? '#ff2e88'
       : chosen.tier === 'spicy'
       ? '#ffae34'
       : '#46ff8a';
-    const rewardNote = isSeduce
-      ? `WARNING: ${chosen.monsterName || 'SUPER-MONSTER'} AWAKENS!! WATCH FOR HEAD-BITE!!`
-      : chosen.tier === 'unhinged'
-      ? '+$0.75 CASH · FULL 100% PANIC · MOBS ENRAGED!'
-      : chosen.tier === 'spicy'
-      ? '+$0.35 CASH · +35% PANIC · MOBS FASTER!'
-      : '+15 HP HEALED · STREETS CALM!';
 
-    ctx.fillStyle = isSeduce ? '#240715' : '#140f24';
-    ctx.fillRect(194, 124, 430, 198);
-    ctx.strokeStyle = tierCol;
-    ctx.lineWidth = 2.5;
-    ctx.strokeRect(194, 124, 430, 198);
-
-    drawWrappedPixelText(ctx, chosen.quote, 208, 136, 402, 1, '#2cf2ff', 11);
-    drawPixelText(ctx, `${chosen.responseSpeaker}:`, 208, 184, 1, tierCol, 'left', null);
-    drawWrappedPixelText(ctx, chosen.responseText, 208, 198, 402, 1, '#ffffff', 11);
-
-    drawPixelText(
-      ctx,
-      isSeduce
-        ? `FULL 100% PANIC CHARGED!! BEAT HER FOR +$1.50 & SHORTCUT!`
-        : `+${Math.round(chosen.points * engine.egoMultiplier)} PTS!  MULTIPLIER: ${engine.egoMultiplier.toFixed(1)}X`,
-      409,
-      260,
-      1,
-      '#46ff8a',
-      'center',
-      '#05060f'
-    );
-    drawPixelText(ctx, rewardNote, 409, 278, 1, tierCol, 'center', '#05060f');
-
-    if (Math.floor(engine.tick / 16) % 2 === 0) {
+    if (isSeduce) {
+      // Pulsing crimson horror border when you chose to go to her bedroom!
+      const pulse = 0.22 + Math.sin(engine.tick * 0.22) * 0.1;
+      ctx.fillStyle = `rgba(180, 10, 46, ${pulse.toFixed(3)})`;
+      ctx.fillRect(0, 26, VIEW_W, 250);
       drawPixelText(
         ctx,
-        isSeduce ? 'PRESS ENTER / J TO FIGHT THE SUPER-MONSTER!! >' : 'PRESS ENTER / J / TAP TO CONTINUE >',
-        409,
-        302,
+        'GOING UP TO HER BEDROOM...',
+        VIEW_W / 2,
+        136,
+        2,
+        '#ff2a55',
+        'center',
+        '#05040b'
+      );
+    }
+
+    // Bottom Cinema Subtitle Box showing Paul's action & her reaction
+    ctx.fillStyle = isSeduce ? '#1b0510' : '#080716';
+    ctx.fillRect(0, 246, VIEW_W, 114);
+    ctx.fillStyle = tierCol;
+    ctx.fillRect(0, 246, VIEW_W, 2);
+
+    drawPixelPortrait(ctx, portraitId, 14, 258, 64, engine.tick, true, isSeduce ? 'shock' : 'smug');
+    ctx.strokeStyle = tierCol;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(14, 258, 64, 64);
+
+    drawWrappedPixelText(ctx, chosen.quote, 90, 256, 536, 1, '#2cf2ff', 10);
+    drawPixelText(ctx, `${chosen.responseSpeaker}:`, 90, 286, 1, tierCol, 'left', null);
+    drawWrappedPixelText(ctx, chosen.responseText, 90, 298, 536, 1, '#ffffff', 10);
+
+    if (Math.floor(engine.tick / 14) % 2 === 0) {
+      drawPixelText(
+        ctx,
+        isSeduce ? 'PRESS [ATK] / ENTER / TAP TO ENTER HER BEDROOM!! >' : 'PRESS [ATK] / ENTER / TAP TO HEAD OUT >',
+        320,
+        344,
         1,
         isSeduce ? '#ff3355' : '#ffe58f',
         'center',
-        '#05060f'
+        '#05040b'
       );
     }
   }

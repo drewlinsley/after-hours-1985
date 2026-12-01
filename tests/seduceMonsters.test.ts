@@ -34,23 +34,30 @@ describe('CYOA Seduction -> Character-Trait Super-Monster Encounters', () => {
     engine.step(new Map([[0, { mask: BTN_ATTACK, pressed: BTN_ATTACK }]]));
     expect(engine.egoResolvedOption).toBe(3);
 
-    // Confirm past horror reveal -> SCAR-WRAITH MARCY ambush starts!
+    // Confirm past horror reveal -> SCAR-WRAITH MARCY bedroom horror level starts!
     engine.step(new Map([[0, { mask: BTN_ATTACK, pressed: BTN_ATTACK }]]));
     expect(engine.mode).toBe('PLAYING');
     expect(engine.monsterAmbush?.archetype).toBe('monster_marcy');
+    expect(engine.monsterAmbush?.transformTimer).toBeGreaterThan(0);
     expect(engine.locked).toBe(true);
+
+    // Advance past the romantic bedroom transformation intro
+    for (let i = 0; i < 80; i++) {
+      engine.step(new Map([[0, { mask: 0, pressed: 0 }]]));
+    }
+    expect(engine.monsterAmbush?.transformTimer).toBe(0);
 
     const paul = engine.fighters.find((f) => f.team === 'player')!;
     const livesBefore = paul.lives;
     const walletBefore = engine.walletCents;
 
-    // Simulate Paul getting his head bitten off (KO during monster ambush!)
+    // Simulate Paul getting his head bitten off (KO during bedroom monster fight!)
     paul.hp = 0;
     paul.state = 'ko';
     paul.stateTimer = 40;
     engine.step(new Map([[0, { mask: 0, pressed: 0 }]]));
 
-    // Nightmare snapback: left in the same spot, monster cleared, zero lives burned, -$0.25 panic tax!
+    // Nightmare snapback: left back out on the same street, monster cleared, zero lives burned, -$0.25 panic tax!
     expect(engine.mode).toBe('PLAYING');
     expect(engine.monsterAmbush).toBeNull();
     expect(engine.locked).toBe(false);
@@ -61,11 +68,12 @@ describe('CYOA Seduction -> Character-Trait Super-Monster Encounters', () => {
     expect(engine.bubbles.some((b) => b.text.includes('BIT YOUR HEAD OFF'))).toBe(true);
   });
 
-  it('unlocks a Secret CYOA Shortcut (+$1.50 & STAGE_CLEAR) if Paul actually slays the Super-Monster', () => {
+  it('exits back out onto the SoHo street (+$1.50 & full HP) after defeating the bedroom Super-Monster', () => {
     const engine = new GameEngine();
     engine.startNewCampaign([{ slot: 0, charId: 'paul' }], 2, true);
     engine.beginStage(2, false);
     engine.startMonsterAmbush('ego_julie', 'monster_julie', 'BEEHIVE HYDRA JULIE', 'NOBODY EVER LEAVES ME!!');
+    engine.monsterAmbush!.transformTimer = 0;
 
     const walletBefore = engine.walletCents;
     const monster = engine.fighters.find((f) => f.team === 'enemy')!;
@@ -75,8 +83,9 @@ describe('CYOA Seduction -> Character-Trait Super-Monster Encounters', () => {
     engine.step(new Map([[0, { mask: 0, pressed: 0 }]]));
 
     expect(engine.monsterAmbush).toBeNull();
-    expect(engine.mode).toBe('STAGE_CLEAR');
+    expect(engine.mode).toBe('PLAYING');
+    expect(engine.locked).toBe(false);
     expect(engine.walletCents).toBe(walletBefore + 150);
-    expect(engine.egoAuditLog.some((l) => l.includes('SECRET CYOA SHORTCUT'))).toBe(true);
+    expect(engine.egoAuditLog.some((l) => l.includes('ESCAPED TO STREET'))).toBe(true);
   });
 });

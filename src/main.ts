@@ -518,8 +518,13 @@ function bootstrap(): void {
       }
       input.injectPress(0, BTN_ATTACK);
     } else if (engine.mode === 'EGO_CHOICE') {
-      if (engine.egoResolvedOption === null && cx >= 190 && cy >= 128 && cy <= 324) {
-        engine.egoCursor = Math.max(0, Math.min(2, Math.floor((cy - 130) / 66)));
+      if (engine.egoResolvedOption === null) {
+        // Direct tap/click hitboxes for the 2x2 Until Dawn cinema decision cards!
+        if (cy >= 34 && cy <= 106) {
+          engine.egoCursor = cx < 320 ? 0 : 1;
+        } else if (cy >= 192 && cy <= 268) {
+          engine.egoCursor = cx < 320 ? 2 : 3;
+        }
       }
       input.injectPress(0, BTN_ATTACK);
     } else if (engine.mode === 'SHOP') {

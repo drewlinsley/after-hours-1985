@@ -1,4 +1,5 @@
 import { VIEW_H, VIEW_W, WALK_MIN_Y } from '../game/constants';
+import { getNycCameo, getNycCameoLine, type NycCameoDef } from '../game/nycCameos';
 import { getScorseseCameoX, getScorsesePhase, SCORSESE_RANTS } from '../game/scorseseCameo';
 import type { StageDef } from '../game/types';
 import { STAGE_PALETTES } from './palette';
@@ -219,6 +220,13 @@ function drawSoHoCastIronStreet(
     const scorseseX = getScorseseCameoX(stage.theme);
     if (scorseseX !== null && Math.abs(worldX + 110 - scorseseX) < 110) {
       drawScorseseCameoBooth(ctx, Math.round(scorseseX - cameraX), tick, lights, false);
+      continue;
+    }
+
+    // Special 1980s NYC Cultural Cameos (Warhol & Basquiat on Stage 4, CBGB Punk Band on Stage 6)!
+    const nycCameo = getNycCameo(stage.theme);
+    if (nycCameo && Math.abs(worldX + 110 - nycCameo.worldX) < 110) {
+      drawNycCameoSetpiece(ctx, nycCameo, Math.round(nycCameo.worldX - cameraX), tick, lights);
       continue;
     }
 
@@ -554,6 +562,12 @@ function drawSpringStreetSubway(
       anamorphic: true,
     });
   }
+
+  // Stage 2 Iconic 1985 NYC Cameo: Breakdancing Boombox Crew + Keith Haring Chalk Mural!
+  const subwayCameo = getNycCameo('spring_subway');
+  if (subwayCameo) {
+    drawNycCameoSetpiece(ctx, subwayCameo, Math.round(subwayCameo.worldX - cameraX), tick, lights);
+  }
 }
 
 function drawTerminalBarBlock(
@@ -628,6 +642,12 @@ function drawTerminalBarBlock(
       drawPixelText(ctx, 'TOM\'S', sx + 159, 138, 1, '#ffae34', 'center', '#05060f');
       drawPixelText(ctx, 'BAR', sx + 159, 152, 1, '#46ff8a', 'center', '#05060f');
     }
+  }
+
+  // Stage 3 Iconic Scorsese Cameo: TRAVIS BICKLE (TAXI DRIVER) Mirror & Sleeve-Gun!
+  const travisCameo = getNycCameo('terminal_bar');
+  if (travisCameo) {
+    drawNycCameoSetpiece(ctx, travisCameo, Math.round(travisCameo.worldX - cameraX), tick, lights);
   }
 }
 
@@ -1021,6 +1041,334 @@ function drawScorseseCameoBooth(
       ? 'OH GOD... ROLL CAMERA... HERE IT COMES!!'
       : SCORSESE_RANTS[rantIndex];
     drawWrappedPixelText(ctx, line, bubbleX + 8, bubbleY + 14, bubbleW - 16, 1, '#ffffff', 9);
+  }
+}
+
+/**
+ * 16-BIT SNES 1980s NYC & SCORSESE FILM ANIMATED BACKGROUND CAMEOS
+ * - Stage 2 (Spring St. Subway): 1985 Breakdancing Boombox Crew + Keith Haring Chalk Mural
+ * - Stage 3 (Terminal Bar): Travis Bickle (Taxi Driver) Mirror & Sleeve-Gun Quick-Draw!
+ * - Stage 4 (Murder Alley): Andy Warhol (Polaroid Flash) & Basquiat (SAMO Crown Canvas)
+ * - Stage 6 (Mister Softee Riot): CBGB & OMFUG Alleyway 185 BPM Punk Band!
+ */
+function drawNycCameoSetpiece(
+  ctx: CanvasRenderingContext2D,
+  cameo: NycCameoDef,
+  cx: number,
+  tick: number,
+  lights: SceneLightAnchor[]
+): void {
+  if (cx < -150 || cx > VIEW_W + 150) return;
+  const boothW = 154;
+  const bx = Math.round(cx - boothW / 2);
+  const floorY = WALK_MIN_Y - 12; // 194
+
+  if (cameo.kind === 'travis_bickle') {
+    // TAXI DRIVER (1976) — TRAVIS BICKLE CAMEO outside Terminal Bar!
+    // Lit Checker Cab corner + glowing tarnished mirror!
+    ctx.fillStyle = '#090b10';
+    ctx.fillRect(bx - 4, 94, boothW + 8, floorY - 92);
+    ctx.fillStyle = '#151c16';
+    ctx.fillRect(bx, 96, boothW, floorY - 96);
+    ctx.strokeStyle = '#46ff8a';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(bx, 96, boothW, floorY - 96);
+
+    // Tall lit apartment/bar mirror on left half showing reflection glint
+    ctx.fillStyle = '#203038';
+    ctx.fillRect(bx + 10, 102, 54, 78);
+    ctx.strokeStyle = '#8aa8b8';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(bx + 10, 102, 54, 78);
+    ctx.fillStyle = 'rgba(210, 245, 255, 0.2)';
+    ctx.fillRect(bx + 14, 106, 12, 70);
+
+    // Parked Yellow 1976 Checker Cab fender + glowing TAXI sign on right!
+    ctx.fillStyle = '#e8b61e';
+    ctx.fillRect(bx + 94, 152, 56, 36);
+    ctx.fillStyle = '#121218';
+    for (let cx2 = bx + 98; cx2 < bx + 144; cx2 += 12) {
+      ctx.fillRect(cx2, 166, 6, 5);
+      ctx.fillRect(cx2 + 6, 171, 6, 5);
+    }
+    ctx.fillStyle = '#fff5b8';
+    ctx.fillRect(bx + 108, 140, 28, 12);
+    drawPixelText(ctx, 'TAXI', bx + 122, 143, 1, '#121218', 'center', null);
+
+    // Animated Robert De Niro / Travis Bickle (1976 Mohawk, Olive M-65 Field Jacket, Aviators, Quick-Draw Sleeve Gun!)
+    const drawPhase = (tick % 160) >= 92 && (tick % 160) < 142;
+    const tx = cx - 4;
+    const ty = 122;
+    // Olive M-65 military field jacket
+    ctx.fillStyle = '#080a0c';
+    ctx.fillRect(tx - 15, ty + 18, 30, 44);
+    ctx.fillStyle = '#495932';
+    ctx.fillRect(tx - 13, ty + 20, 26, 40);
+    ctx.fillStyle = '#334022';
+    ctx.fillRect(tx - 11, ty + 34, 8, 8);
+    ctx.fillRect(tx + 3, ty + 34, 8, 8);
+    ctx.fillStyle = '#d8d4c8'; // Undershirt V
+    ctx.fillRect(tx - 4, ty + 20, 8, 12);
+    // Quick-draw sleeve-gun mechanical rail snapping out!
+    if (drawPhase) {
+      ctx.fillStyle = '#495932';
+      ctx.fillRect(tx - 32, ty + 24, 20, 9);
+      ctx.fillStyle = '#f0be98';
+      ctx.fillRect(tx - 36, ty + 24, 6, 8);
+      ctx.fillStyle = '#b4c2d9'; // Steel sleeve-gun!
+      ctx.fillRect(tx - 44, ty + 22, 10, 5);
+      if (tick % 8 < 4) {
+        ctx.fillStyle = '#ffe55c';
+        ctx.fillRect(tx - 48, ty + 21, 5, 6);
+      }
+    } else {
+      ctx.fillStyle = '#495932';
+      ctx.fillRect(tx - 18, ty + 26, 6, 22);
+      ctx.fillRect(tx + 12, ty + 26, 6, 22);
+    }
+    // Head + iconic narrow center Mohawk + Aviator shades!
+    ctx.fillStyle = '#080a0c';
+    ctx.fillRect(tx - 9, ty - 2, 18, 20);
+    ctx.fillStyle = '#f0be98';
+    ctx.fillRect(tx - 7, ty + 2, 14, 15);
+    // Iconic 1976 Mohawk strip!
+    ctx.fillStyle = '#241c1a';
+    ctx.fillRect(tx - 3, ty - 7, 6, 10);
+    ctx.fillStyle = '#453532';
+    ctx.fillRect(tx - 1, ty - 6, 2, 7);
+    // Aviator sunglasses
+    ctx.fillStyle = '#0d1016';
+    ctx.fillRect(tx - 7, ty + 6, 6, 4);
+    ctx.fillRect(tx + 1, ty + 6, 6, 4);
+    ctx.fillStyle = drawPhase ? '#46ff8a' : '#7ef8ff';
+    ctx.fillRect(tx - 6, ty + 7, 4, 2);
+    ctx.fillRect(tx + 2, ty + 7, 4, 2);
+    // Gritting mouth
+    ctx.fillStyle = '#7a2424';
+    ctx.fillRect(tx - 3, ty + 13, 6, 2);
+
+    // Bottom plaque
+    ctx.fillStyle = '#090c0a';
+    ctx.fillRect(cx - 48, floorY - 14, 96, 13);
+    ctx.strokeStyle = '#ffcf48';
+    ctx.strokeRect(cx - 48, floorY - 14, 96, 13);
+    drawPixelText(ctx, 'TAXI DRIVER 76', cx, floorY - 11, 1, '#ffcf48', 'center', null);
+
+    lights.push({ x: cx, y: 138, radius: 115, color: '#46ff8a', intensity: drawPhase ? 0.85 : 0.48, anamorphic: drawPhase });
+  } else if (cameo.kind === 'warhol_basquiat') {
+    // 1985 SOHO MIDNIGHT GALLERY: ANDY WARHOL (Polaroid Flash) & JEAN-MICHEL BASQUIAT (SAMO© Crown)!
+    ctx.fillStyle = '#090812';
+    ctx.fillRect(bx - 4, 94, boothW + 8, floorY - 92);
+    ctx.fillStyle = '#1b1a29';
+    ctx.fillRect(bx, 96, boothW, floorY - 96);
+    ctx.strokeStyle = '#ffae34';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(bx, 96, boothW, floorY - 96);
+
+    // Glowing SAMO© Basquiat canvas on wall behind them!
+    ctx.fillStyle = '#f5eedc';
+    ctx.fillRect(bx + 44, 102, 66, 42);
+    ctx.strokeStyle = '#121018';
+    ctx.strokeRect(bx + 44, 102, 66, 42);
+    // Basquiat 3-point gold crown!
+    ctx.fillStyle = '#ffae34';
+    ctx.fillRect(bx + 62, 112, 24, 4);
+    ctx.fillRect(bx + 62, 106, 4, 6);
+    ctx.fillRect(bx + 72, 104, 4, 8);
+    ctx.fillRect(bx + 82, 106, 4, 6);
+    drawPixelText(ctx, 'SAMO(C)', bx + 77, 124, 1, '#ff1f5a', 'center', null);
+
+    // Left: Silver-Wigged ANDY WARHOL in black turtleneck firing Polaroid camera flashes!
+    const ax = bx + 32;
+    const polaroidFlash = (tick % 110) < 10;
+    ctx.fillStyle = '#11121a';
+    ctx.fillRect(ax - 11, 144, 22, 40);
+    ctx.fillStyle = '#f2d4c2';
+    ctx.fillRect(ax - 7, 126, 14, 16);
+    // Iconic spiky silver-white Warhol wig!
+    ctx.fillStyle = '#eef4ff';
+    ctx.fillRect(ax - 10, 120, 20, 8);
+    ctx.fillRect(ax - 11, 124, 4, 8);
+    ctx.fillRect(ax + 7, 124, 4, 8);
+    // Dark glasses + Polaroid camera
+    ctx.fillStyle = '#090910';
+    ctx.fillRect(ax - 6, 131, 5, 3);
+    ctx.fillRect(ax + 1, 131, 5, 3);
+    ctx.fillStyle = '#2d344a';
+    ctx.fillRect(ax + 5, 144, 12, 10);
+    ctx.fillStyle = polaroidFlash ? '#ffffff' : '#2cf2ff';
+    ctx.fillRect(ax + 12, 146, 5, 5);
+    if (polaroidFlash) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = 'rgba(255,255,255,0.65)';
+      ctx.fillRect(bx, 96, boothW, floorY - 96);
+      ctx.restore();
+    }
+
+    // Right: JEAN-MICHEL BASQUIAT (paint-splattered jacket, sculpted dreads, painting wildly!)
+    const jx = bx + 118;
+    const paintWave = Math.round(Math.sin(tick * 0.35) * 4);
+    ctx.fillStyle = '#243054';
+    ctx.fillRect(jx - 11, 144, 22, 40);
+    ctx.fillStyle = '#ff2e88';
+    ctx.fillRect(jx - 8, 152, 4, 4);
+    ctx.fillStyle = '#ffe55c';
+    ctx.fillRect(jx + 2, 160, 5, 3);
+    // Paint brush arm waving!
+    ctx.fillStyle = '#243054';
+    ctx.fillRect(jx - 22, 144 + paintWave, 12, 6);
+    ctx.fillStyle = '#ffae34';
+    ctx.fillRect(jx - 26, 142 + paintWave, 5, 4);
+    ctx.fillStyle = '#8c5a3c';
+    ctx.fillRect(jx - 7, 126, 14, 16);
+    // Sculpted dreads crown!
+    ctx.fillStyle = '#120e14';
+    ctx.fillRect(jx - 10, 118, 20, 10);
+    ctx.fillRect(jx - 11, 115, 4, 5);
+    ctx.fillRect(jx - 3, 114, 5, 6);
+    ctx.fillRect(jx + 6, 115, 5, 5);
+
+    ctx.fillStyle = '#0a0812';
+    ctx.fillRect(cx - 56, floorY - 14, 112, 13);
+    ctx.strokeStyle = '#ffae34';
+    ctx.strokeRect(cx - 56, floorY - 14, 112, 13);
+    drawPixelText(ctx, 'SOHO GALLERY 85', cx, floorY - 11, 1, '#ffae34', 'center', null);
+
+    lights.push({ x: cx, y: 140, radius: polaroidFlash ? 165 : 100, color: polaroidFlash ? '#ffffff' : '#ffae34', intensity: polaroidFlash ? 0.95 : 0.52, anamorphic: polaroidFlash });
+  } else if (cameo.kind === 'breakdance') {
+    // STAGE 2 SPRING ST SUBWAY: 1985 BREAKDANCING BOOMBOX CREW + KEITH HARING CHALK MURAL!
+    ctx.fillStyle = '#090c10';
+    ctx.fillRect(bx - 4, 94, boothW + 8, floorY - 92);
+    ctx.fillStyle = '#10141c';
+    ctx.fillRect(bx, 96, boothW, floorY - 96);
+    ctx.strokeStyle = '#2cf2ff';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(bx, 96, boothW, floorY - 96);
+
+    // Iconic Chalk White KEITH HARING Radiant Baby & Barking Dog on black MTA ad panel!
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    // Radiant Baby lines
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(bx + 20, 112, 10, 10);
+    ctx.fillRect(bx + 30, 118, 12, 6);
+    ctx.fillStyle = '#ffe55c';
+    ctx.fillRect(bx + 14, 106, 4, 2);
+    ctx.fillRect(bx + 24, 104, 2, 4);
+    ctx.fillRect(bx + 36, 108, 4, 2);
+    // Barking Dog chalk silhouette
+    ctx.fillStyle = '#ff2e88';
+    ctx.fillRect(bx + 104, 108, 18, 10);
+    ctx.fillRect(bx + 100, 114, 6, 12);
+    ctx.fillRect(bx + 118, 114, 6, 12);
+
+    // Flattened Cardboard Mat + Spinning Upside-Down B-Boy!
+    ctx.fillStyle = '#9c7344';
+    ctx.fillRect(bx + 18, 174, 68, 12);
+    const spinFrame = Math.floor(tick / 6) % 4;
+    const bbx = bx + 52;
+    // Upside-down spinning legs + Adidas track jacket!
+    ctx.fillStyle = '#ff2e88';
+    ctx.fillRect(bbx - 7, 152, 14, 14);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(bbx - 5, 166, 10, 8); // Head spinning on cardboard!
+    ctx.fillStyle = '#2cf2ff';
+    const legSpread = spinFrame === 0 ? 16 : spinFrame === 1 ? 8 : spinFrame === 2 ? -16 : -6;
+    ctx.fillRect(bbx - Math.abs(legSpread) - 4, 140, 10, 12);
+    ctx.fillRect(bbx + Math.abs(legSpread) - 6, 138, 10, 14);
+
+    // Pulsing 1985 Chrome Boombox!
+    const bassPulse = Math.floor(tick / 8) % 2;
+    const gx = bx + 102;
+    ctx.fillStyle = '#b4c2d9';
+    ctx.fillRect(gx, 152 - bassPulse, 40, 24 + bassPulse);
+    ctx.fillStyle = '#141724';
+    ctx.fillRect(gx + 4, 156, 12, 14);
+    ctx.fillRect(gx + 24, 156, 12, 14);
+    ctx.fillStyle = bassPulse ? '#2cf2ff' : '#ff2e88';
+    ctx.fillRect(gx + 7, 159, 6, 8);
+    ctx.fillRect(gx + 27, 159, 6, 8);
+    drawPixelText(ctx, '♪', gx + 10, 138 - (tick % 20), 1, '#2cf2ff', 'center', '#090c10');
+    drawPixelText(ctx, '♫', gx + 30, 132 - ((tick + 10) % 20), 1, '#ff2e88', 'center', '#090c10');
+
+    lights.push({ x: cx, y: 146, radius: 110, color: '#2cf2ff', intensity: 0.65 });
+  } else {
+    // STAGE 6 SOFTEE RIOT: CBGB & OMFUG ALLEYWAY PUNK BAND + FLASHING 1985 NYPD STROBES!
+    ctx.fillStyle = '#090510';
+    ctx.fillRect(bx - 4, 94, boothW + 8, floorY - 92);
+    ctx.fillStyle = '#1a0c1e';
+    ctx.fillRect(bx, 96, boothW, floorY - 96);
+    const nypdCol = Math.floor(tick / 8) % 2 === 0 ? '#ff1744' : '#2cf2ff';
+    ctx.strokeStyle = nypdCol;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(bx, 96, boothW, floorY - 96);
+
+    // Glowing CBGB & OMFUG Awning!
+    ctx.fillStyle = '#0a0812';
+    ctx.fillRect(bx + 18, 100, 118, 16);
+    ctx.strokeStyle = '#ff2e88';
+    ctx.strokeRect(bx + 18, 100, 118, 16);
+    drawPixelText(ctx, 'CBGB & OMFUG', cx, 104, 1, '#ffe55c', 'center', null);
+
+    // Marshall Amp Stack + Headbanging Mohawk Guitarist & Drummer!
+    ctx.fillStyle = '#181a24';
+    ctx.fillRect(bx + 12, 136, 30, 48);
+    ctx.fillStyle = '#ffae34';
+    ctx.fillRect(bx + 16, 142, 22, 4);
+    const thrash = Math.round(Math.sin(tick * 0.55) * 4);
+    // Punk Guitarist
+    const px = bx + 68;
+    ctx.fillStyle = '#14141f';
+    ctx.fillRect(px - 10, 142 + thrash, 20, 40);
+    ctx.fillStyle = '#f2be96';
+    ctx.fillRect(px - 6, 126 + thrash, 12, 14);
+    ctx.fillStyle = '#ff1f9b';
+    ctx.fillRect(px - 2, 118 + thrash, 4, 10); // Mohawk!
+    ctx.fillStyle = '#ff2e88'; // Flying-V guitar!
+    ctx.fillRect(px - 16, 152 + thrash, 34, 8);
+    // Punk Drummer
+    const dx = bx + 118;
+    ctx.fillStyle = '#222638';
+    ctx.fillRect(dx - 8, 144 - thrash, 16, 26);
+    ctx.fillStyle = '#46ff8a';
+    ctx.fillRect(dx - 2, 122 - thrash, 4, 10);
+    ctx.fillStyle = '#f2edf7'; // Bass drum
+    ctx.fillRect(dx - 14, 162, 28, 22);
+    drawPixelText(ctx, '♫', cx, 122 - (tick % 18), 1, '#ff2e88', 'center', '#090510');
+
+    lights.push({ x: cx, y: 140, radius: 125, color: nypdCol, intensity: 0.78, anamorphic: true });
+  }
+
+  // Crisp Comic Speech Bubble cleanly below GOAL HUD bar (y = 58..92)!
+  if (cx > 24 && cx < VIEW_W - 24) {
+    const bubbleW = 256;
+    const bubbleH = 34;
+    const bubbleX = Math.max(10, Math.min(VIEW_W - bubbleW - 10, Math.round(cx - bubbleW / 2)));
+    const bubbleY = 58;
+    ctx.fillStyle = 'rgba(8, 5, 16, 0.94)';
+    ctx.fillRect(bubbleX, bubbleY, bubbleW, bubbleH);
+    ctx.strokeStyle = cameo.accentColor;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(bubbleX, bubbleY, bubbleW, bubbleH);
+
+    const tailX = Math.max(bubbleX + 12, Math.min(bubbleX + bubbleW - 12, cx));
+    ctx.fillStyle = 'rgba(8, 5, 16, 0.94)';
+    ctx.beginPath();
+    ctx.moveTo(tailX - 6, bubbleY + bubbleH - 1);
+    ctx.lineTo(tailX + 6, bubbleY + bubbleH - 1);
+    ctx.lineTo(tailX, bubbleY + bubbleH + 7);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = cameo.accentColor;
+    ctx.beginPath();
+    ctx.moveTo(tailX - 6, bubbleY + bubbleH);
+    ctx.lineTo(tailX, bubbleY + bubbleH + 7);
+    ctx.lineTo(tailX + 6, bubbleY + bubbleH);
+    ctx.stroke();
+
+    drawPixelText(ctx, `${cameo.speaker}:`, bubbleX + 8, bubbleY + 4, 1, cameo.accentColor, 'left', null);
+    drawWrappedPixelText(ctx, getNycCameoLine(cameo, tick), bubbleX + 8, bubbleY + 14, bubbleW - 16, 1, '#ffffff', 9);
   }
 }
 
