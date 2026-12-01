@@ -5,8 +5,12 @@ export type FaceExpression = 'neutral' | 'panic' | 'fierce' | 'hurt' | 'ko' | 's
 
 export interface ArticulatedPose {
   hipY: number;
-  torsoLean: number; // radians
+  torsoLean: number; // radians (+ leans forward toward facing direction)
   headTilt: number;
+  // Limb sign convention (in drawLimb: jx = x + sin(ang1)*len1, jy = y + cos(ang1)*len1):
+  //   ang1 > 0 => upper limb points FORWARD (+X); ang1 < 0 => points BACKWARD (-X)
+  //   For LEGS: human knee bends BACKWARD => knee <= 0
+  //   For ARMS: human elbow bends FORWARD/UPWARD => elbow >= 0
   frontShoulder: number;
   frontElbow: number;
   backShoulder: number;
@@ -44,20 +48,21 @@ function easeInOut(t: number): number {
 
 export function computeFighterPose(f: Fighter): ArticulatedPose {
   const t = f.animTime;
+  // Classic crisp arcade brawler idle stance: forward guard fists, knees slightly bent backward!
   const base: ArticulatedPose = {
     hipY: 0,
-    torsoLean: 0.04,
+    torsoLean: 0.06,
     headTilt: 0,
-    frontShoulder: 0.35,
-    frontElbow: -1.15,
-    backShoulder: -0.25,
-    backElbow: -1.25,
-    frontHip: 0.14,
-    frontKnee: 0.18,
-    backHip: -0.18,
-    backKnee: 0.22,
-    tieAngle: Math.sin(t * 4) * 0.12,
-    coatSweep: Math.sin(t * 3.2) * 0.08,
+    frontShoulder: -0.18,
+    frontElbow: 1.55,
+    backShoulder: 0.24,
+    backElbow: 1.45,
+    frontHip: 0.24,
+    frontKnee: -0.22,
+    backHip: -0.22,
+    backKnee: -0.18,
+    tieAngle: Math.sin(t * 4) * 0.1,
+    coatSweep: Math.sin(t * 3.2) * 0.06,
     squashX: 1,
     squashY: 1,
     bodyRotation: 0,
@@ -68,68 +73,100 @@ export function computeFighterPose(f: Fighter): ArticulatedPose {
   switch (f.state) {
     case 'idle': {
       const breath = Math.sin(t * 5.2);
-      base.hipY = breath * 1.4;
-      base.frontShoulder = 0.42 + breath * 0.07;
-      base.backShoulder = -0.32 - breath * 0.06;
-      base.frontElbow = -1.35 + breath * 0.05;
-      base.backElbow = -1.45;
-      base.tieAngle = Math.sin(t * 3.8) * 0.14;
-      base.expression = f.archetype === 'paul' && f.hp < f.maxHp * 0.45 ? 'scream' : f.archetype === 'paul' ? 'panic' : 'neutral';
+      base.hipY = breath * 1.3;
+      base.frontShoulder = -0.2 + breath * 0.08;
+      base.frontElbow = 1.52 + breath * 0.06;
+      base.backShoulder = 0.26 - breath * 0.06;
+      base.backElbow = 1.42;
+      base.tieAngle = Math.sin(t * 3.8) * 0.12;
+      base.expression =
+        f.archetype === 'paul' && f.hp < f.maxHp * 0.45
+          ? 'scream'
+          : f.archetype === 'paul'
+          ? 'panic'
+          : 'neutral';
       return base;
     }
 
     case 'walk': {
-      const ph = t * 11.5;
-      const stride = Math.sin(ph);
-      const lift = Math.abs(Math.cos(ph));
-      base.hipY = -lift * 3.2;
-      base.torsoLean = 0.14 + Math.sin(ph * 2) * 0.03;
-      base.frontHip = stride * 0.62;
-      base.frontKnee = Math.max(0.08, -Math.cos(ph) * 0.68 + 0.25);
-      base.backHip = -stride * 0.62;
-      base.backKnee = Math.max(0.08, Math.cos(ph) * 0.68 + 0.25);
-      base.frontShoulder = -stride * 0.58 + 0.15;
-      base.frontElbow = -1.1;
-      base.backShoulder = stride * 0.58 - 0.1;
-      base.backElbow = -1.15;
-      base.tieAngle = -0.35 + Math.sin(ph) * 0.22;
-      base.coatSweep = -0.32 - lift * 0.14;
+      // Anatomically true FORWARD stride:
+      // As ph advances, when sin(ph) rises (cos(ph) > 0), leg swings FORWARD -> knee lifts/bends BACKWARD (negative).
+      // When sin(ph) falls (cos(ph) < 0), foot is planted pushing BACKWARD -> leg straightens to propel forward!
+      const ph = t * 11.2;
+      const frontSwing = Math.sin(ph);
+      const frontLift = Math.max(0, Math.cos(ph)); // high during forward swing!
+      const backSwing = -frontSwing;
+      const backLift = Math.max(0, -Math.cos(ph));
+
+      base.hipY = -Math.abs(Math.cos(ph)) * 2.6;
+      base.torsoLean = 0.12 + Math.sin(ph * 2) * 0.025;
+
+      base.frontHip = frontSwing * 0.56 + frontLift * 0.14;
+      base.frontKnee = -(0.08 + frontLift * 0.82);
+
+      base.backHip = backSwing * 0.56 + backLift * 0.14;
+      base.backKnee = -(0.08 + backLift * 0.82);
+
+      // Opposite arm counter-swing with elbows naturally bent forward (+)!
+      base.frontShoulder = -frontSwing * 0.52;
+      base.frontElbow = 0.95 + Math.max(0, -frontSwing) * 0.35;
+      base.backShoulder = frontSwing * 0.52;
+      base.backElbow = 0.95 + Math.max(0, frontSwing) * 0.35;
+
+      base.tieAngle = 0.28 + Math.sin(ph) * 0.14;
+      base.coatSweep = 0.28 + Math.abs(frontSwing) * 0.14;
       return base;
     }
 
     case 'run': {
-      const ph = t * 17.5;
-      const stride = Math.sin(ph);
-      const lift = Math.abs(Math.cos(ph));
-      base.hipY = -lift * 5.5 + 2;
-      base.torsoLean = 0.34;
-      base.headTilt = -0.18;
-      base.frontHip = stride * 0.95;
-      base.frontKnee = Math.max(0.12, -Math.cos(ph) * 1.05 + 0.35);
-      base.backHip = -stride * 0.95;
-      base.backKnee = Math.max(0.12, Math.cos(ph) * 1.05 + 0.35);
-      base.frontShoulder = -stride * 0.95;
-      base.frontElbow = -1.45;
-      base.backShoulder = stride * 0.95;
-      base.backElbow = -1.45;
-      base.tieAngle = -0.85 + Math.sin(ph) * 0.25;
-      base.coatSweep = -0.75;
+      // Energetic forward sprint!
+      const ph = t * 17.2;
+      const frontSwing = Math.sin(ph);
+      const frontLift = Math.max(0, Math.cos(ph));
+      const backSwing = -frontSwing;
+      const backLift = Math.max(0, -Math.cos(ph));
+
+      base.hipY = -Math.abs(Math.cos(ph)) * 4.8 + 1.5;
+      base.torsoLean = 0.28;
+      base.headTilt = -0.14;
+
+      base.frontHip = frontSwing * 0.82 + frontLift * 0.22;
+      base.frontKnee = -(0.12 + frontLift * 1.18);
+
+      base.backHip = backSwing * 0.82 + backLift * 0.22;
+      base.backKnee = -(0.12 + backLift * 1.18);
+
+      base.frontShoulder = -frontSwing * 0.85;
+      base.frontElbow = 1.35;
+      base.backShoulder = frontSwing * 0.85;
+      base.backElbow = 1.35;
+
+      base.tieAngle = 0.72 + Math.sin(ph) * 0.18;
+      base.coatSweep = 0.62;
       base.expression = 'fierce';
       return base;
     }
 
     case 'attack1': {
+      // Snappy forward Lead Jab!
       const dur = ATTACK_DATA.attack1.duration;
       const p = 1 - f.stateTimer / dur;
-      const thrust = p < 0.25 ? -0.4 * (p / 0.25) : p < 0.6 ? easeOutCubic((p - 0.25) / 0.35) : 1 - (p - 0.6) / 0.4;
-      base.torsoLean = 0.18 + thrust * 0.2;
-      base.frontShoulder = -0.15 - thrust * 1.35;
-      base.frontElbow = -1.4 + thrust * 1.32;
-      base.backShoulder = 0.55;
-      base.backElbow = -1.6;
-      base.frontHip = 0.36;
+      const thrust =
+        p < 0.24
+          ? -0.25 * (p / 0.24)
+          : p < 0.6
+          ? easeOutCubic((p - 0.24) / 0.36)
+          : 1 - (p - 0.6) / 0.4;
+      base.torsoLean = 0.14 + thrust * 0.18;
+      base.frontShoulder = 0.1 + thrust * 1.42; // Extends straight FORWARD (+X)!
+      base.frontElbow = 1.45 - thrust * 1.35;
+      base.backShoulder = -0.45;
+      base.backElbow = 1.55;
+      base.frontHip = 0.38;
+      base.frontKnee = -0.28;
       base.backHip = -0.42;
-      base.tieAngle = -0.5 * thrust;
+      base.backKnee = -0.12;
+      base.tieAngle = -0.42 * thrust;
       base.squashX = 1 + thrust * 0.08;
       base.squashY = 1 - thrust * 0.05;
       base.expression = 'fierce';
@@ -148,17 +185,25 @@ export function computeFighterPose(f: Fighter): ArticulatedPose {
     }
 
     case 'attack2': {
+      // Heavy Straight Cross!
       const dur = ATTACK_DATA.attack2.duration;
       const p = 1 - f.stateTimer / dur;
-      const thrust = p < 0.25 ? -0.35 * (p / 0.25) : p < 0.62 ? easeOutCubic((p - 0.25) / 0.37) : 1 - (p - 0.62) / 0.38;
-      base.torsoLean = 0.26 + thrust * 0.22;
-      base.backShoulder = -0.2 - thrust * 1.45;
-      base.backElbow = -1.35 + thrust * 1.3;
-      base.frontShoulder = 0.65;
-      base.frontElbow = -1.5;
-      base.frontHip = 0.48;
-      base.backHip = -0.5;
-      base.tieAngle = -0.75 * thrust;
+      const thrust =
+        p < 0.25
+          ? -0.28 * (p / 0.25)
+          : p < 0.62
+          ? easeOutCubic((p - 0.25) / 0.37)
+          : 1 - (p - 0.62) / 0.38;
+      base.torsoLean = 0.2 + thrust * 0.22;
+      base.backShoulder = 0.15 + thrust * 1.45;
+      base.backElbow = 1.4 - thrust * 1.32;
+      base.frontShoulder = -0.55;
+      base.frontElbow = 1.45;
+      base.frontHip = 0.46;
+      base.frontKnee = -0.32;
+      base.backHip = -0.48;
+      base.backKnee = -0.1;
+      base.tieAngle = -0.6 * thrust;
       base.squashX = 1 + thrust * 0.1;
       base.expression = 'fierce';
       if (p >= 0.25 && p <= 0.65) {
@@ -176,27 +221,34 @@ export function computeFighterPose(f: Fighter): ArticulatedPose {
     }
 
     case 'attack3': {
-      // Snappy spinning low/mid kick or tie-whip!
+      // Snappy Forward High Snap Kick (+X)!
       const dur = ATTACK_DATA.attack3.duration;
       const p = 1 - f.stateTimer / dur;
-      const kick = p < 0.25 ? 0 : p < 0.65 ? easeOutCubic((p - 0.25) / 0.4) : 1 - (p - 0.65) / 0.35;
-      base.torsoLean = -0.25 * kick;
-      base.frontHip = -1.45 * kick;
-      base.frontKnee = 0.12;
-      base.backHip = 0.25;
-      base.backKnee = 0.3;
-      base.frontShoulder = 0.7;
-      base.backShoulder = -0.8;
-      base.tieAngle = 0.9 * kick;
+      const kick =
+        p < 0.24
+          ? 0
+          : p < 0.64
+          ? easeOutCubic((p - 0.24) / 0.4)
+          : 1 - (p - 0.64) / 0.36;
+      base.torsoLean = -0.22 * kick;
+      base.frontHip = 0.2 + kick * 1.38; // Leg snaps FORWARD & UP!
+      base.frontKnee = -0.06;
+      base.backHip = -0.24;
+      base.backKnee = -0.18;
+      base.frontShoulder = -0.65;
+      base.frontElbow = 1.25;
+      base.backShoulder = 0.72;
+      base.backElbow = 1.2;
+      base.tieAngle = 0.7 * kick;
       base.expression = 'fierce';
       if (p >= 0.25 && p <= 0.68) {
         base.smearArc = {
           active: true,
-          x: 22,
+          x: 24,
           y: -26,
           radius: 28,
-          startAngle: -0.35,
-          endAngle: 0.95,
+          startAngle: -0.45,
+          endAngle: 0.75,
           color: '#ff2e88',
         };
       }
@@ -204,18 +256,26 @@ export function computeFighterPose(f: Fighter): ArticulatedPose {
     }
 
     case 'attack4': {
-      // Heavy Akira-style Rising Uppercut / Haymaker Finisher!
+      // Rising Uppercut / Haymaker Finisher sweeping FORWARD & UP!
       const dur = ATTACK_DATA.attack4.duration;
       const p = 1 - f.stateTimer / dur;
-      const swing = p < 0.26 ? -0.55 * (p / 0.26) : p < 0.62 ? easeOutCubic((p - 0.26) / 0.36) : 1 - (p - 0.62) / 0.38;
-      base.hipY = p < 0.26 ? 5 : -8 * Math.max(0, swing);
-      base.torsoLean = -0.22 * swing + 0.15;
-      base.frontShoulder = -2.45 * swing + 0.5;
-      base.frontElbow = -0.3;
-      base.backShoulder = 0.9;
-      base.frontHip = 0.55;
-      base.backHip = -0.55;
-      base.tieAngle = -1.1 * swing;
+      const swing =
+        p < 0.26
+          ? -0.35 * (p / 0.26)
+          : p < 0.62
+          ? easeOutCubic((p - 0.26) / 0.36)
+          : 1 - (p - 0.62) / 0.38;
+      base.hipY = p < 0.26 ? 5 : -7 * Math.max(0, swing);
+      base.torsoLean = -0.14 * swing + 0.16;
+      base.frontShoulder = 0.35 + swing * 2.15; // Sweeps forward & straight up into the sky!
+      base.frontElbow = 0.45;
+      base.backShoulder = -0.75;
+      base.backElbow = 1.3;
+      base.frontHip = 0.52;
+      base.frontKnee = -0.3;
+      base.backHip = -0.5;
+      base.backKnee = -0.1;
+      base.tieAngle = -0.95 * swing;
       base.squashX = 0.92 + Math.abs(swing) * 0.14;
       base.squashY = 1.08 - Math.abs(swing) * 0.08;
       base.expression = 'scream';
@@ -234,16 +294,19 @@ export function computeFighterPose(f: Fighter): ArticulatedPose {
     }
 
     case 'runAttack': {
-      base.torsoLean = 0.55;
+      // Flying Shoulder / Knee Tackle forward (+X)!
+      base.torsoLean = 0.48;
       base.hipY = -4;
-      base.frontShoulder = -1.35;
-      base.frontElbow = -0.9;
-      base.backShoulder = 1.1;
-      base.frontHip = -0.8;
-      base.frontKnee = 1.25;
-      base.backHip = 0.7;
-      base.tieAngle = -1.25;
-      base.coatSweep = -1.1;
+      base.frontShoulder = 1.25;
+      base.frontElbow = 0.9;
+      base.backShoulder = -0.95;
+      base.backElbow = 1.1;
+      base.frontHip = 0.92;
+      base.frontKnee = -1.25;
+      base.backHip = -0.68;
+      base.backKnee = -0.25;
+      base.tieAngle = -1.15;
+      base.coatSweep = -1.0;
       base.expression = 'scream';
       base.smearArc = {
         active: true,
@@ -259,27 +322,32 @@ export function computeFighterPose(f: Fighter): ArticulatedPose {
 
     case 'jump': {
       const rising = f.vz > 0;
-      base.torsoLean = rising ? 0.12 : 0.24;
-      base.frontHip = rising ? -0.85 : -0.45;
-      base.frontKnee = 1.2;
-      base.backHip = rising ? 0.4 : 0.15;
-      base.backKnee = 0.95;
-      base.frontShoulder = rising ? -1.4 : -0.7;
-      base.backShoulder = rising ? -1.1 : 0.4;
-      base.tieAngle = rising ? 0.55 : -0.9;
+      base.torsoLean = rising ? 0.1 : 0.22;
+      base.frontHip = rising ? 0.82 : 0.42;
+      base.frontKnee = -1.15;
+      base.backHip = rising ? -0.35 : -0.15;
+      base.backKnee = -0.92;
+      base.frontShoulder = rising ? 1.35 : 0.75;
+      base.frontElbow = 1.15;
+      base.backShoulder = rising ? 1.05 : -0.35;
+      base.backElbow = 1.2;
+      base.tieAngle = rising ? 0.45 : -0.85;
       base.expression = f.archetype === 'paul' ? 'panic' : 'fierce';
       return base;
     }
 
     case 'jumpKick': {
-      base.torsoLean = -0.35;
-      base.frontHip = -1.55;
-      base.frontKnee = 0.05;
-      base.backHip = -0.45;
-      base.backKnee = 1.45;
-      base.frontShoulder = 0.85;
-      base.backShoulder = -1.15;
-      base.tieAngle = -1.2;
+      // Classic Double Dragon / TMNT Flying Forward Dropkick!
+      base.torsoLean = -0.3;
+      base.frontHip = 1.52; // Kick straight forward!
+      base.frontKnee = -0.05;
+      base.backHip = 0.45;
+      base.backKnee = -1.35;
+      base.frontShoulder = -0.78;
+      base.frontElbow = 1.2;
+      base.backShoulder = 1.1;
+      base.backElbow = 0.85;
+      base.tieAngle = -1.1;
       base.expression = 'fierce';
       base.smearArc = {
         active: true,
@@ -296,15 +364,17 @@ export function computeFighterPose(f: Fighter): ArticulatedPose {
     case 'special': {
       const spin = t * 28;
       base.hipY = -6 + Math.sin(spin) * 3;
-      base.torsoLean = Math.sin(spin) * 0.25;
-      base.frontShoulder = -1.5 + Math.cos(spin) * 0.5;
-      base.frontElbow = -0.15;
-      base.backShoulder = 1.5 - Math.cos(spin) * 0.5;
-      base.backElbow = -0.15;
-      base.frontHip = Math.sin(spin) * 0.7;
-      base.backHip = -Math.sin(spin) * 0.7;
-      base.tieAngle = Math.sin(spin * 1.4) * 1.4;
-      base.coatSweep = -1.2;
+      base.torsoLean = Math.sin(spin) * 0.22;
+      base.frontShoulder = 1.55 + Math.cos(spin) * 0.45;
+      base.frontElbow = 0.18;
+      base.backShoulder = -1.55 - Math.cos(spin) * 0.45;
+      base.backElbow = 0.18;
+      base.frontHip = Math.sin(spin) * 0.65;
+      base.frontKnee = -0.35;
+      base.backHip = -Math.sin(spin) * 0.65;
+      base.backKnee = -0.35;
+      base.tieAngle = Math.sin(spin * 1.4) * 1.3;
+      base.coatSweep = -1.1;
       base.expression = 'scream';
       base.smearArc = {
         active: true,
@@ -320,21 +390,22 @@ export function computeFighterPose(f: Fighter): ArticulatedPose {
 
     case 'grabHold': {
       base.torsoLean = 0.2;
-      base.frontShoulder = -1.15;
-      base.frontElbow = -0.45;
-      base.backShoulder = -1.05;
-      base.backElbow = -0.5;
+      base.frontShoulder = 1.25;
+      base.frontElbow = 0.35;
+      base.backShoulder = 1.15;
+      base.backElbow = 0.4;
       base.expression = 'fierce';
       return base;
     }
 
     case 'throw':
     case 'throwItem': {
-      base.torsoLean = 0.38;
-      base.frontShoulder = -1.55;
-      base.frontElbow = -0.15;
-      base.backShoulder = 0.85;
-      base.tieAngle = -0.8;
+      base.torsoLean = 0.34;
+      base.frontShoulder = 1.55;
+      base.frontElbow = 0.12;
+      base.backShoulder = -0.75;
+      base.backElbow = 1.1;
+      base.tieAngle = -0.75;
       base.expression = 'fierce';
       base.smearArc = {
         active: true,
@@ -350,20 +421,22 @@ export function computeFighterPose(f: Fighter): ArticulatedPose {
 
     case 'pickup': {
       base.hipY = 10;
-      base.torsoLean = 0.75;
-      base.frontHip = -0.8;
-      base.frontKnee = 1.3;
-      base.frontShoulder = 0.4;
-      base.frontElbow = -0.2;
+      base.torsoLean = 0.65;
+      base.frontHip = 0.72;
+      base.frontKnee = -1.2;
+      base.frontShoulder = 0.35;
+      base.frontElbow = 0.2;
       return base;
     }
 
     case 'windup': {
-      // Clear orange/red telegraph crouch before enemy strike!
+      // Clear telegraph crouch pulling fist back before striking!
       base.hipY = 4;
-      base.torsoLean = -0.25;
-      base.frontShoulder = 0.95;
-      base.frontElbow = -1.3;
+      base.torsoLean = -0.22;
+      base.frontShoulder = -0.85;
+      base.frontElbow = 1.35;
+      base.frontHip = 0.34;
+      base.frontKnee = -0.45;
       base.squashX = 1.1;
       base.squashY = 0.9;
       base.expression = 'fierce';
@@ -374,8 +447,10 @@ export function computeFighterPose(f: Fighter): ArticulatedPose {
     case 'grabbed': {
       base.torsoLean = -0.32;
       base.headTilt = -0.35;
-      base.frontShoulder = -0.7;
-      base.backShoulder = 0.5;
+      base.frontShoulder = 0.65;
+      base.frontElbow = 0.75;
+      base.backShoulder = -0.55;
+      base.backElbow = 0.9;
       base.squashX = 0.88;
       base.squashY = 1.12;
       base.expression = 'hurt';
@@ -387,10 +462,14 @@ export function computeFighterPose(f: Fighter): ArticulatedPose {
       const airT = Math.min(1, f.z / 30);
       base.bodyRotation = -Math.PI * 0.48 * (1 - airT * 0.25);
       base.hipY = 18 * (1 - airT);
-      base.frontShoulder = -1.2;
-      base.backShoulder = 0.9;
-      base.frontHip = -0.35;
-      base.backHip = 0.25;
+      base.frontShoulder = 1.15;
+      base.frontElbow = 0.4;
+      base.backShoulder = -0.85;
+      base.backElbow = 0.5;
+      base.frontHip = 0.35;
+      base.frontKnee = -0.35;
+      base.backHip = -0.25;
+      base.backKnee = -0.25;
       base.expression = f.state === 'ko' ? 'ko' : 'hurt';
       return base;
     }
@@ -398,9 +477,9 @@ export function computeFighterPose(f: Fighter): ArticulatedPose {
     case 'getup': {
       const p = easeInOut(1 - f.stateTimer / 16);
       base.hipY = 12 * (1 - p);
-      base.torsoLean = 0.5 * (1 - p);
-      base.frontHip = -0.7 * (1 - p);
-      base.frontKnee = 1.2 * (1 - p);
+      base.torsoLean = 0.48 * (1 - p);
+      base.frontHip = 0.72 * (1 - p);
+      base.frontKnee = -1.15 * (1 - p);
       base.expression = 'fierce';
       return base;
     }
@@ -408,10 +487,10 @@ export function computeFighterPose(f: Fighter): ArticulatedPose {
     case 'victory': {
       const bounce = Math.abs(Math.sin(t * 7));
       base.hipY = -bounce * 6;
-      base.frontShoulder = -2.4;
-      base.frontElbow = -0.2;
-      base.backShoulder = -2.2;
-      base.backElbow = -0.2;
+      base.frontShoulder = 2.55;
+      base.frontElbow = 0.22;
+      base.backShoulder = 2.35;
+      base.backElbow = 0.22;
       base.expression = 'smug';
       return base;
     }

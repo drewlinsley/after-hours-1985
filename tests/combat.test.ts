@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BTN_ATTACK, BTN_JUMP, BTN_RIGHT, BTN_SPECIAL } from '../src/game/constants';
 import { GameEngine } from '../src/game/engine';
 import type { InputState } from '../src/game/types';
+import { computeFighterPose } from '../src/render/animator';
 
 function stepFrames(engine: GameEngine, frames: number, p0: InputState = { mask: 0, pressed: 0 }): void {
   for (let i = 0; i < frames; i++) {
@@ -149,5 +150,25 @@ describe('2.5D Beat-Em-Up Combat Engine', () => {
 
     stepFrames(engine, 3, { mask: BTN_ATTACK, pressed: BTN_ATTACK });
     expect(paul.state).toBe('jumpKick');
+  });
+
+  it('animates anatomically forward walking stride (knees bend backward, lift on forward swing, elbows forward)', () => {
+    const engine = new GameEngine();
+    engine.startNewCampaign([{ slot: 0, charId: 'paul' }], 0, true);
+    const paul = engine.fighters[0];
+    paul.state = 'walk';
+
+    // Forward swing peak (ph = 0 -> cos(ph) = +1): front knee bends BACKWARD (negative & lifted!)
+    paul.animTime = 0;
+    const swingPose = computeFighterPose(paul);
+    expect(swingPose.frontKnee).toBeLessThan(-0.5);
+    expect(swingPose.backKnee).toBeLessThan(0);
+    expect(swingPose.frontElbow).toBeGreaterThan(0);
+
+    // Backward stance push (ph = PI -> cos(ph) = -1): front leg is straighter on ground than during forward swing!
+    paul.animTime = Math.PI / 11.2;
+    const stancePose = computeFighterPose(paul);
+    expect(stancePose.frontKnee).toBeLessThan(0);
+    expect(Math.abs(stancePose.frontKnee)).toBeLessThan(Math.abs(swingPose.frontKnee));
   });
 });

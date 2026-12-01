@@ -514,6 +514,9 @@ export function applyDamage(
     attacker.panic = Math.min(attacker.maxPanic, attacker.panic + 8);
     ctx.comboHits++;
     ctx.comboDecayTimer = 115;
+    if (ctx.comboHits === 4 || ctx.comboHits === 8 || ctx.comboHits === 12) {
+      ctx.events.push({ type: 'sfx', sfx: 'combo_tier' });
+    }
     const comboBonus = ctx.comboHits >= 4 ? ctx.comboHits * 25 : 0;
     addScore(ctx, (knockdown ? 200 : 80) + comboBonus);
   }
@@ -730,6 +733,9 @@ export function stepCombatAndPhysics(ctx: CombatContext): void {
             f.state = 'idle';
             f.vx = 0;
             f.vy = 0;
+            if (f.team === 'player') {
+              ctx.events.push({ type: 'sfx', sfx: 'land' });
+            }
           }
         }
       }

@@ -17,7 +17,7 @@ export class StudioInstruments {
    * 1. Warm Analog Juno-106 Polyphonic Synth Pad
    * Dual detuned sawtooth oscillators per voice through a slow-breathing resonant LPF + hall reverb!
    */
-  public playWarmPad(notes: number[], time: number, dur: number, vol = 0.18): void {
+  public playWarmPad(notes: number[], time: number, dur: number, vol = 0.18, dest?: AudioNode): void {
     const ctx = this.ctx;
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
@@ -34,13 +34,8 @@ export class StudioInstruments {
     env.gain.setValueAtTime(vol / Math.sqrt(Math.max(1, notes.length)), time + Math.max(atk, dur - 0.05));
     env.gain.exponentialRampToValueAtTime(0.0001, time + dur + rel);
 
-    const revSend = ctx.createGain();
-    revSend.gain.value = 0.55;
-
     filter.connect(env);
-    env.connect(this.bus.musicIn);
-    env.connect(revSend);
-    revSend.connect(this.bus.reverbSend);
+    env.connect(dest ?? this.bus.musicIn);
 
     for (const midi of notes) {
       const f = midiToFreq(midi);
@@ -152,7 +147,7 @@ export class StudioInstruments {
   /**
    * 4. Fender Rhodes / DX7 Electric Piano Chords (warm tine shimmer + reverb + delay!)
    */
-  public playRhodes(notes: number[], time: number, dur: number, vol = 0.22): void {
+  public playRhodes(notes: number[], time: number, dur: number, vol = 0.22, dest?: AudioNode): void {
     const ctx = this.ctx;
     const perNote = vol / Math.sqrt(Math.max(1, notes.length));
 
@@ -169,16 +164,7 @@ export class StudioInstruments {
     trem.start(time);
     trem.stop(time + dur + 0.45);
 
-    const revSend = ctx.createGain();
-    revSend.gain.value = 0.45;
-    const delSend = ctx.createGain();
-    delSend.gain.value = 0.22;
-
-    out.connect(this.bus.musicIn);
-    out.connect(revSend);
-    revSend.connect(this.bus.reverbSend);
-    out.connect(delSend);
-    delSend.connect(this.bus.delaySend);
+    out.connect(dest ?? this.bus.musicIn);
 
     for (const midi of notes) {
       const f = midiToFreq(midi);
@@ -247,13 +233,8 @@ export class StudioInstruments {
     env.gain.setValueAtTime(perNote * 0.88, time + Math.max(atk, dur - 0.03));
     env.gain.exponentialRampToValueAtTime(0.0001, time + dur + rel);
 
-    const revSend = ctx.createGain();
-    revSend.gain.value = 0.52;
-
     filter.connect(env);
     env.connect(this.bus.musicIn);
-    env.connect(revSend);
-    revSend.connect(this.bus.reverbSend);
 
     // Gentle orchestral vibrato LFO
     const vib = ctx.createOscillator();
@@ -282,7 +263,7 @@ export class StudioInstruments {
   /**
    * 6. Expressive 1985 Noir Brass / Muted Sax Lead (Akira / Vangelis / Michael Ballhaus mood!)
    */
-  public playNoirBrass(midi: number, time: number, dur: number, vol = 0.24): void {
+  public playNoirBrass(midi: number, time: number, dur: number, vol = 0.24, dest?: AudioNode): void {
     const ctx = this.ctx;
     const f = midiToFreq(midi);
 
@@ -299,17 +280,8 @@ export class StudioInstruments {
     env.gain.setValueAtTime(vol * 0.86, time + Math.max(0.04, dur - 0.04));
     env.gain.exponentialRampToValueAtTime(0.0001, time + dur + 0.22);
 
-    const revSend = ctx.createGain();
-    revSend.gain.value = 0.55;
-    const delSend = ctx.createGain();
-    delSend.gain.value = 0.35;
-
     filter.connect(env);
-    env.connect(this.bus.musicIn);
-    env.connect(revSend);
-    revSend.connect(this.bus.reverbSend);
-    env.connect(delSend);
-    delSend.connect(this.bus.delaySend);
+    env.connect(dest ?? this.bus.musicIn);
 
     const vib = ctx.createOscillator();
     vib.frequency.value = 5.1;
@@ -335,7 +307,7 @@ export class StudioInstruments {
   /**
    * 7. Howard Shore Woody Pizzicato & Dark Thriller Marimba (zero shrill pings!)
    */
-  public playMarimba(midi: number, time: number, vol = 0.24, woody = true): void {
+  public playMarimba(midi: number, time: number, vol = 0.24, woody = true, dest?: AudioNode): void {
     const ctx = this.ctx;
     const f = midiToFreq(midi);
 
@@ -356,15 +328,10 @@ export class StudioInstruments {
     env.gain.linearRampToValueAtTime(vol, time + 0.004);
     env.gain.exponentialRampToValueAtTime(0.0001, time + (woody ? 0.19 : 0.13));
 
-    const revSend = ctx.createGain();
-    revSend.gain.value = 0.38;
-
     fund.connect(env);
     overtone.connect(overG);
     overG.connect(env);
-    env.connect(this.bus.musicIn);
-    env.connect(revSend);
-    revSend.connect(this.bus.reverbSend);
+    env.connect(dest ?? this.bus.musicIn);
 
     fund.start(time);
     overtone.start(time);
@@ -407,17 +374,12 @@ export class StudioInstruments {
     env.gain.exponentialRampToValueAtTime(vol * 0.72, time + Math.max(0.03, dur * 0.75));
     env.gain.exponentialRampToValueAtTime(0.0001, time + dur + 0.04);
 
-    const revSend = ctx.createGain();
-    revSend.gain.value = 0.16;
-
     preMix.connect(drive);
     drive.connect(cabHP);
     cabHP.connect(cabMid);
     cabMid.connect(cabLP);
     cabLP.connect(env);
     env.connect(this.bus.musicIn);
-    env.connect(revSend);
-    revSend.connect(this.bus.reverbSend);
 
     for (const midi of chord) {
       const f = midiToFreq(midi);
@@ -436,7 +398,7 @@ export class StudioInstruments {
   /**
    * 9. Haunted Celesta / Mister Softee Music Box Chime (warm bell + eerie stereo delay!)
    */
-  public playMusicBox(midi: number, time: number, dur: number, vol = 0.2): void {
+  public playMusicBox(midi: number, time: number, dur: number, vol = 0.2, dest?: AudioNode): void {
     const ctx = this.ctx;
     const f = midiToFreq(midi);
 
@@ -456,19 +418,16 @@ export class StudioInstruments {
     env.gain.linearRampToValueAtTime(vol, time + 0.004);
     env.gain.exponentialRampToValueAtTime(0.0001, time + dur + 0.35);
 
-    const revSend = ctx.createGain();
-    revSend.gain.value = 0.65;
-    const delSend = ctx.createGain();
-    delSend.gain.value = 0.45;
-
     bell.connect(env);
     shimmer.connect(shimG);
     shimG.connect(env);
-    env.connect(this.bus.musicIn);
-    env.connect(revSend);
-    revSend.connect(this.bus.reverbSend);
-    env.connect(delSend);
-    delSend.connect(this.bus.delaySend);
+    env.connect(dest ?? this.bus.musicIn);
+    if (dest) {
+      const rs = ctx.createGain();
+      rs.gain.value = 0.55;
+      env.connect(rs);
+      rs.connect(this.bus.reverbSend);
+    }
 
     bell.start(time);
     shimmer.start(time);

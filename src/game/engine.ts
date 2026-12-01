@@ -946,7 +946,7 @@ export class GameEngine {
       this.egoAuditLog.push(opt.auditLine);
       this.pendingEvents.push({
         type: 'sfx',
-        sfx: opt.tier === 'unhinged' ? 'special_blast' : opt.tier === 'spicy' ? 'register' : 'pickup',
+        sfx: opt.tier === 'unhinged' ? 'ego_unhinged' : opt.tier === 'spicy' ? 'ego_spicy' : 'pickup',
       });
       if (opt.tier === 'unhinged') {
         this.screenShake = 6;
@@ -1047,6 +1047,21 @@ export class GameEngine {
     this.score = combatCtx.score;
     this.hitStop = combatCtx.hitStop;
     this.screenShake = combatCtx.screenShake;
+
+    // Responsive wet/dry footsteps synced to lead player walk/run stride + low-HP tension heartbeat!
+    const leadPlayer = this.fighters.find((f) => f.team === 'player' && f.state !== 'ko');
+    if (leadPlayer) {
+      if (leadPlayer.z === 0 && (leadPlayer.state === 'walk' || leadPlayer.state === 'run')) {
+        const stepEvery = leadPlayer.state === 'run' ? 11 : 17;
+        if (this.tick % stepEvery === 0) {
+          const wet = this.currentStage.rainIntensity > 0.35;
+          this.pendingEvents.push({ type: 'sfx', sfx: wet ? 'footstep_wet' : 'footstep' });
+        }
+      }
+      if (leadPlayer.hp > 0 && leadPlayer.hp <= leadPlayer.maxHp * 0.25 && this.tick % 56 === 0) {
+        this.pendingEvents.push({ type: 'sfx', sfx: 'heartbeat' });
+      }
+    }
     this.comboHits = combatCtx.comboHits;
     this.comboDecayTimer = combatCtx.comboDecayTimer;
 
@@ -1218,6 +1233,8 @@ export class GameEngine {
     if (wave.isBossWave) {
       this.emitMusic(this.currentStage.bossMusicTrack);
       this.pendingEvents.push({ type: 'sfx', sfx: 'boss_alarm' });
+    } else {
+      this.pendingEvents.push({ type: 'sfx', sfx: 'wave_ambush' });
     }
   }
 

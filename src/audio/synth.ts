@@ -17,6 +17,7 @@ export class RetroSynth {
   public musicEnabled = true;
   public sfxEnabled = true;
   public masterVolume = 0.85;
+  private musicIntensityScale = 0.72;
 
   public unlock(): void {
     if (typeof window === 'undefined') return;
@@ -34,11 +35,20 @@ export class RetroSynth {
     }
   }
 
+  public setMusicMixState(intensityGain: number, filterHz: number): void {
+    this.musicIntensityScale = Math.max(0, Math.min(1.2, intensityGain));
+    if (!this.ctx || !this.bus) return;
+    const now = this.ctx.currentTime;
+    const baseMusic = this.musicEnabled ? 0.36 * this.musicIntensityScale : 0;
+    this.bus.musicIn.gain.setTargetAtTime(baseMusic, now, 0.24);
+    this.bus.musicMoodFilter.frequency.setTargetAtTime(filterHz, now, 0.22);
+  }
+
   private applyGains(): void {
     if (!this.ctx || !this.bus) return;
     const now = this.ctx.currentTime;
-    this.bus.musicIn.gain.setTargetAtTime(this.musicEnabled ? 0.68 : 0, now, 0.04);
-    this.bus.sfxIn.gain.setTargetAtTime(this.sfxEnabled ? 0.84 : 0, now, 0.04);
+    this.bus.musicIn.gain.setTargetAtTime(this.musicEnabled ? 0.36 * this.musicIntensityScale : 0, now, 0.08);
+    this.bus.sfxIn.gain.setTargetAtTime(this.sfxEnabled ? 1.05 : 0, now, 0.04);
     this.bus.masterGain.gain.setTargetAtTime(this.masterVolume, now, 0.03);
   }
 
@@ -131,6 +141,23 @@ export class RetroSynth {
     if (!this.sfxEnabled) return;
     this.unlock();
     if (!this.ctx || !this.bus || !this.instruments) return;
+    // Automatic studio sidechain ducking so major impacts, horns, gunshots & story cues cut cleanly through the music!
+    if (name === 'gunshot' || name === 'special_blast' || name === 'boss_alarm' || name === 'stage_clear') {
+      this.bus.duckMusic(0.26, 0.25, 0.65);
+    } else if (
+      name === 'hit_heavy' ||
+      name === 'ko' ||
+      name === 'cab_horn' ||
+      name === 'softee_bell' ||
+      name === 'plaster_shatter' ||
+      name === 'smash' ||
+      name === 'wave_ambush' ||
+      name === 'ego_unhinged'
+    ) {
+      this.bus.duckMusic(0.48, 0.12, 0.36);
+    } else if (name === 'hit_med' || name === 'clippers' || name === 'register' || name === 'ego_spicy') {
+      this.bus.duckMusic(0.72, 0.06, 0.22);
+    }
     playFoleyOnBus(this.bus, this.instruments, name, this.ctx.currentTime);
   }
 }
@@ -143,6 +170,9 @@ export const ALL_SFX_NAMES = [
   'whoosh',
   'whoosh_heavy',
   'jump',
+  'land',
+  'footstep',
+  'footstep_wet',
   'grab',
   'throw',
   'thud',
@@ -153,6 +183,11 @@ export const ALL_SFX_NAMES = [
   'heal',
   'pickup',
   'go_chime',
+  'wave_ambush',
+  'combo_tier',
+  'ego_spicy',
+  'ego_unhinged',
+  'heartbeat',
   'stage_clear',
   'boss_alarm',
   'cab_horn',
@@ -261,23 +296,71 @@ export function playFoleyOnBus(
 
     case 'special_blast':
       // Huge Akira bass shockwave + soaring resonant power sweep!
-      bodyThump(t, 190, 32, 0.42, 0.82, 'sine', 0.5);
-      filteredNoise(t, 0.36, 0.52, 2600, 'bandpass', true, 0.55, 0.3, 380);
-      inst.playWarmPad([52, 59, 64], t, 0.35, 0.28);
+      bodyThump(t, 190, 32, 0.42, 0.85, 'sine', 0.5);
+      filteredNoise(t, 0.36, 0.56, 2600, 'bandpass', true, 0.55, 0.3, 380);
+      inst.playWarmPad([52, 59, 64], t, 0.35, 0.32, bus.sfxIn);
       break;
 
     case 'whoosh':
-      filteredNoise(t, 0.09, 0.28, 1600, 'bandpass', true, 0.08, 0, 380);
+      filteredNoise(t, 0.09, 0.34, 1600, 'bandpass', true, 0.08, 0, 380);
       break;
 
     case 'whoosh_heavy':
-      filteredNoise(t, 0.15, 0.4, 1250, 'bandpass', true, 0.14, 0, 260);
+      filteredNoise(t, 0.15, 0.46, 1250, 'bandpass', true, 0.14, 0, 260);
       break;
 
     case 'jump':
       // Natural athletic foot-push & cloth air swoosh (NO cartoon beep!)
-      bodyThump(t, 105, 185, 0.075, 0.22, 'sine');
-      filteredNoise(t, 0.1, 0.18, 950, 'bandpass', true, 0.05, 0, 1900);
+      bodyThump(t, 105, 185, 0.075, 0.28, 'sine');
+      filteredNoise(t, 0.1, 0.24, 950, 'bandpass', true, 0.05, 0, 1900);
+      break;
+
+    case 'land':
+      // Grounded sneaker touchdown thump!
+      bodyThump(t, 96, 40, 0.07, 0.34, 'sine');
+      filteredNoise(t, 0.045, 0.22, 620, 'lowpass', true);
+      break;
+
+    case 'footstep':
+      // Crisp subtle shoe tap on indoor/subway tile
+      bodyThump(t, 115, 55, 0.032, 0.14, 'sine');
+      filteredNoise(t, 0.025, 0.1, 1300, 'bandpass', true);
+      break;
+
+    case 'footstep_wet':
+      // Rain-slicked SoHo cobblestone splash step!
+      bodyThump(t, 108, 52, 0.035, 0.14, 'sine');
+      filteredNoise(t, 0.055, 0.16, 2200, 'bandpass', true, 0.1, 0, 1100);
+      break;
+
+    case 'wave_ambush':
+      // Tense Howard Shore pizzicato + sub-bass ambush sting when enemies lock the alley!
+      bodyThump(t, 82, 34, 0.38, 0.65, 'sine', 0.28);
+      inst.playMarimba(52, t, 0.3, false, bus.sfxIn);
+      inst.playMarimba(53, t + 0.09, 0.32, false, bus.sfxIn);
+      break;
+
+    case 'combo_tier':
+      // Snappy rising warm harmonic flare on high combos!
+      inst.playRhodes([67, 74, 79], t, 0.2, 0.28, bus.sfxIn);
+      break;
+
+    case 'ego_spicy':
+      // Smooth sultry jazz-noir Rhodes chord sting!
+      inst.playRhodes([60, 64, 67, 70, 74], t, 0.45, 0.32, bus.sfxIn);
+      break;
+
+    case 'ego_unhinged':
+      // Dramatic wild 1985 noir brass stab + sub boom!
+      bodyThump(t, 115, 38, 0.34, 0.62, 'sine', 0.32);
+      inst.playNoirBrass(64, t, 0.35, 0.34, bus.sfxIn);
+      inst.playNoirBrass(70, t + 0.06, 0.4, 0.34, bus.sfxIn);
+      break;
+
+    case 'heartbeat':
+      // Subtle low-HP tension double heartbeat!
+      bodyThump(t, 68, 34, 0.12, 0.45, 'sine');
+      bodyThump(t + 0.16, 62, 30, 0.14, 0.35, 'sine');
       break;
 
     case 'grab':
@@ -347,30 +430,30 @@ export function playFoleyOnBus(
 
     case 'heal':
       // Lush warm Rhodes healing shimmer!
-      inst.playRhodes([60, 64, 67, 71], t, 0.4, 0.28);
+      inst.playRhodes([60, 64, 67, 71], t, 0.4, 0.32, bus.sfxIn);
       break;
 
     case 'pickup':
       // Soft woody marimba tap (gentle, pleasant, zero beep!)
-      inst.playMarimba(67, t, 0.2, true);
+      inst.playMarimba(67, t, 0.24, true, bus.sfxIn);
       break;
 
     case 'go_chime':
       // Warm FM brass/Rhodes lift!
-      inst.playRhodes([64, 69, 76], t, 0.26, 0.24);
+      inst.playRhodes([64, 69, 76], t, 0.26, 0.28, bus.sfxIn);
       break;
 
     case 'stage_clear':
-      inst.playRhodes([60, 64, 67], t, 0.25, 0.26);
-      inst.playRhodes([62, 66, 69], t + 0.16, 0.25, 0.26);
-      inst.playWarmPad([64, 68, 71, 76], t + 0.32, 0.65, 0.3);
+      inst.playRhodes([60, 64, 67], t, 0.25, 0.3, bus.sfxIn);
+      inst.playRhodes([62, 66, 69], t + 0.16, 0.25, 0.3, bus.sfxIn);
+      inst.playWarmPad([64, 68, 71, 76], t + 0.32, 0.65, 0.34, bus.sfxIn);
       break;
 
     case 'boss_alarm':
       // Brooding low noir brass sting + ominous sub drop!
-      bodyThump(t, 95, 36, 0.55, 0.65, 'sine', 0.35);
-      inst.playNoirBrass(45, t, 0.42, 0.32);
-      inst.playNoirBrass(44, t + 0.22, 0.52, 0.32);
+      bodyThump(t, 95, 36, 0.55, 0.68, 'sine', 0.35);
+      inst.playNoirBrass(45, t, 0.42, 0.36, bus.sfxIn);
+      inst.playNoirBrass(44, t + 0.22, 0.52, 0.36, bus.sfxIn);
       break;
 
     case 'cab_horn': {
@@ -407,7 +490,7 @@ export function playFoleyOnBus(
     case 'softee_bell':
       // Haunting celesta Mister Softee warning chime!
       [76, 72, 69, 72, 75].forEach((m, i) => {
-        inst.playMusicBox(m, t + i * 0.11, 0.22, 0.26);
+        inst.playMusicBox(m, t + i * 0.11, 0.22, 0.32, bus.sfxIn);
       });
       break;
 

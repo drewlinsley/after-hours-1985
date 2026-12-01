@@ -39,8 +39,11 @@ describe('Studio Audio Engine & Movie Soundtrack Integrity', () => {
     }
   });
 
-  it('registers all 27 Hollywood foley SFX cues and maps MIDI pitch accurately', () => {
-    expect(ALL_SFX_NAMES.length).toBe(27);
+  it('registers all 35 Hollywood foley & responsive event SFX cues and maps MIDI pitch accurately', () => {
+    expect(ALL_SFX_NAMES.length).toBe(35);
+    expect(ALL_SFX_NAMES).toEqual(
+      expect.arrayContaining(['footstep_wet', 'land', 'wave_ambush', 'combo_tier', 'ego_unhinged', 'heartbeat'])
+    );
     expect(midiToFreq(69)).toBeCloseTo(440, 5);
     expect(midiToFreq(60)).toBeCloseTo(261.6256, 3);
   });

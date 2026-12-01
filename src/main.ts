@@ -465,6 +465,20 @@ function bootstrap(): void {
         const rainLevel = engine.mode === 'PLAYING' ? engine.currentStage.rainIntensity : engine.mode === 'TITLE' ? 0.55 : 0;
         synth.setRainAmbience(rainLevel);
 
+        // Adaptive Music Director: breathes dynamically with gameplay state, wave locks, bosses, dialogue & pause!
+        const hasBoss = engine.fighters.some((f) => f.team === 'enemy' && f.isBoss && f.state !== 'ko');
+        const musicIntensity =
+          engine.mode === 'PLAYING'
+            ? hasBoss
+              ? 'boss'
+              : engine.locked
+              ? 'combat'
+              : 'explore'
+            : engine.mode === 'FINALE' && engine.finale?.phase === 'van_escape'
+            ? 'combat'
+            : 'ambient';
+        music.setIntensity(musicIntensity, engine.paused);
+
         if (mp.inOnlineGame && mp.isHost) {
           if (events.length > 0) mp.sendEvents(events);
           // Broadcast crisp snapshot at 30Hz (every 2nd tick) for silky low-bandwidth online play!

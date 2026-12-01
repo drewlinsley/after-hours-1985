@@ -3,6 +3,7 @@ import type { StudioInstruments } from './instruments';
 import type { RetroSynth } from './synth';
 
 export type DrumHit = 'kick' | 'snare' | 'brush' | 'hat' | 'openhat' | 'crash' | 'clap';
+export type MusicIntensity = 'ambient' | 'explore' | 'combat' | 'boss';
 
 export interface StudioTrackDef {
   name: string;
@@ -289,71 +290,96 @@ export function renderTrackStep(
   idx: number,
   inst: StudioInstruments,
   time: number,
-  stepDur: number
+  stepDur: number,
+  intensity: MusicIntensity = 'combat'
 ): void {
   const step = idx % track.length;
+  const isAmbient = intensity === 'ambient';
+  const isExplore = intensity === 'explore';
+  const isAction = intensity === 'combat' || intensity === 'boss';
 
-  // 1. Lush Polyphonic Pads / Rhodes / Chamber Strings
+  // 1. Lush Polyphonic Pads / Rhodes / Chamber Strings (always present as atmospheric bed!)
   const chord = track.padChords?.[step];
   if (chord) {
     const dur = chord.durSteps * stepDur;
+    const volScale = isAmbient ? 0.85 : 1.0;
     if (chord.instrument === 'rhodes') {
-      inst.playRhodes(chord.notes, time, dur, chord.vol ?? 0.22);
+      inst.playRhodes(chord.notes, time, dur, (chord.vol ?? 0.22) * volScale);
     } else if (chord.instrument === 'strings') {
-      inst.playChamberStrings(chord.notes, time, dur, chord.vol ?? 0.22);
+      inst.playChamberStrings(chord.notes, time, dur, (chord.vol ?? 0.22) * volScale);
     } else {
-      inst.playWarmPad(chord.notes, time, dur, chord.vol ?? 0.18);
+      inst.playWarmPad(chord.notes, time, dur, (chord.vol ?? 0.18) * volScale);
     }
   }
 
-  // 2. Bassline (YM2612 FM Slap or Acoustic Upright)
+  // 2. Bassline (enters softly on Mozart/June ambient, full on Explore/Combat/Boss!)
   const bassMidi = track.bass?.[step];
   if (bassMidi !== null && bassMidi !== undefined) {
-    const dur = stepDur * 1.45;
-    if (track.bassInstrument === 'upright') {
-      inst.playUprightBass(bassMidi, time, dur, 0.34);
-    } else {
-      inst.playFMBass(bassMidi, time, dur, 0.32);
+    const playBass = !isAmbient || track.name === 'mozart' || track.name === 'junes_basement';
+    if (playBass) {
+      const dur = stepDur * 1.45;
+      const bScale = isAmbient ? 0.65 : isExplore ? 0.88 : 1.0;
+      if (track.bassInstrument === 'upright') {
+        inst.playUprightBass(bassMidi, time, dur, 0.32 * bScale);
+      } else {
+        inst.playFMBass(bassMidi, time, dur, 0.3 * bScale);
+      }
     }
   }
 
-  // 3. Double-Tracked Marshall Stack Punk Power Chords (Club Berlin!)
+  // 3. Double-Tracked Marshall Stack Punk Power Chords (Club Berlin combat/boss surge!)
   const punkRoot = track.punkRiff?.[step];
-  if (punkRoot !== null && punkRoot !== undefined) {
-    inst.playPunkPowerChord(punkRoot, time, stepDur * 1.7, 0.28);
+  if (punkRoot !== null && punkRoot !== undefined && (isAction || (isExplore && step % 8 === 0))) {
+    inst.playPunkPowerChord(punkRoot, time, stepDur * 1.7, isAction ? 0.28 : 0.16);
   }
 
-  // 4. Expressive Lead Melody
+  // 4. Expressive Lead Melody (Mozart/June always keep melody; noir/title/boss brass swells in during combat/boss!)
   const leadMidi = track.lead?.[step];
   if (leadMidi !== null && leadMidi !== undefined) {
-    const dur = (track.leadDurs?.[step] ?? 1.6) * stepDur;
-    if (track.leadInstrument === 'strings') {
-      inst.playChamberStrings([leadMidi], time, dur, 0.25);
-    } else if (track.leadInstrument === 'musicbox') {
-      inst.playMusicBox(leadMidi, time, dur, 0.22);
-    } else if (track.leadInstrument === 'rhodes') {
-      inst.playRhodes([leadMidi], time, dur, 0.24);
-    } else {
-      inst.playNoirBrass(leadMidi, time, dur, 0.24);
+    const keepMelody = isAction || track.name === 'mozart' || track.name === 'junes_basement';
+    if (keepMelody) {
+      const dur = (track.leadDurs?.[step] ?? 1.6) * stepDur;
+      const lScale = isAmbient ? 0.72 : 1.0;
+      if (track.leadInstrument === 'strings') {
+        inst.playChamberStrings([leadMidi], time, dur, 0.24 * lScale);
+      } else if (track.leadInstrument === 'musicbox') {
+        inst.playMusicBox(leadMidi, time, dur, 0.2 * lScale);
+      } else if (track.leadInstrument === 'rhodes') {
+        inst.playRhodes([leadMidi], time, dur, 0.22 * lScale);
+      } else {
+        inst.playNoirBrass(leadMidi, time, dur, 0.22 * lScale);
+      }
     }
   }
 
   // 5. Howard Shore Marimba / Pizzicato / Haunted Music-Box Ostinato
   const ostMidi = track.ostinato?.[step];
   if (ostMidi !== null && ostMidi !== undefined) {
+    const oScale = isAmbient ? 0.68 : 1.0;
     if (track.ostinatoInstrument === 'musicbox') {
-      inst.playMusicBox(ostMidi, time, stepDur * 2.2, 0.2);
+      inst.playMusicBox(ostMidi, time, stepDur * 2.2, 0.18 * oScale);
     } else {
-      inst.playMarimba(ostMidi, time, 0.2, track.ostinatoInstrument !== 'pizz');
+      inst.playMarimba(ostMidi, time, 0.18 * oScale, track.ostinatoInstrument !== 'pizz');
     }
   }
 
   // 6. 1985 Studio LinnDrum / TR-808 / Brushed Jazz Drums
+  // Ambient = quiet (except soft jazz brush on June's waltz); Explore = light pulse; Combat/Boss = FULL PUNCH!
   const drumCell = track.drums?.[step];
   if (drumCell) {
     const hits = Array.isArray(drumCell) ? drumCell : [drumCell];
     for (const hit of hits) {
-      inst.playStudioDrum(hit, time, 0.42);
+      if (isAmbient) {
+        if (hit === 'brush' && track.name === 'junes_basement') {
+          inst.playStudioDrum(hit, time, 0.22);
+        }
+      } else if (isExplore) {
+        if (hit === 'hat' || hit === 'brush' || hit === 'kick') {
+          inst.playStudioDrum(hit, time, hit === 'kick' ? 0.26 : 0.28);
+        }
+      } else {
+        inst.playStudioDrum(hit, time, intensity === 'boss' ? 0.44 : 0.39);
+      }
     }
   }
 }
@@ -361,9 +387,13 @@ export function renderTrackStep(
 export class MusicPlayer {
   private synth: RetroSynth;
   private currentTrack = '';
+  private pendingTrack: string | null = null;
+  private intensity: MusicIntensity = 'ambient';
+  private paused = false;
   private stepIndex = 0;
   private nextStepTime = 0;
   private timerId: number | null = null;
+  private fadeTimerId: number | null = null;
   private customAudioEl: HTMLAudioElement | null = null;
   private customTrackCache = new Map<string, boolean>();
 
@@ -371,28 +401,111 @@ export class MusicPlayer {
     this.synth = synth;
   }
 
-  public play(trackName: string): void {
-    if (this.currentTrack === trackName && (this.timerId !== null || this.customAudioEl !== null)) {
+  public getIntensity(): MusicIntensity {
+    return this.intensity;
+  }
+
+  public setIntensity(next: MusicIntensity, paused = false): void {
+    if (this.intensity === next && this.paused === paused) return;
+    this.intensity = next;
+    this.paused = paused;
+    this.applyMixMood();
+  }
+
+  private applyMixMood(): void {
+    if (this.paused) {
+      this.synth.setMusicMixState(0.24, 720);
       return;
     }
-    this.currentTrack = trackName;
-    this.stepIndex = 0;
-    this.stopCustomAudio();
+    switch (this.intensity) {
+      case 'ambient':
+        this.synth.setMusicMixState(0.54, 2100);
+        break;
+      case 'explore':
+        this.synth.setMusicMixState(0.76, 5600);
+        break;
+      case 'combat':
+        this.synth.setMusicMixState(0.96, 11500);
+        break;
+      case 'boss':
+        this.synth.setMusicMixState(1.06, 13500);
+        break;
+    }
+  }
 
+  public play(trackName: string): void {
     if (!STUDIO_TRACKS[trackName]) return;
+    if (
+      (this.currentTrack === trackName || this.pendingTrack === trackName) &&
+      (this.timerId !== null || this.customAudioEl !== null)
+    ) {
+      return;
+    }
+
     this.synth.unlock();
-    if (!this.synth.ctx || !this.synth.instruments) return;
+    const ctx = this.synth.ctx;
+    const bus = this.synth.bus;
+    if (!ctx || !bus || !this.synth.instruments) return;
 
-    // Optional drop-in real MP3 override hook (if user places e.g. public/audio/mozart.mp3)
+    if (this.fadeTimerId !== null) {
+      window.clearTimeout(this.fadeTimerId);
+      this.fadeTimerId = null;
+    }
+
+    const fadeGain = bus.musicFadeGain.gain;
+    const now = ctx.currentTime;
+
+    if (!this.currentTrack) {
+      // Initial smooth fade-in (0.85s) so music swells in cinematically instead of blasting!
+      this.currentTrack = trackName;
+      this.stepIndex = 0;
+      this.applyMixMood();
+      fadeGain.cancelScheduledValues(now);
+      fadeGain.setValueAtTime(0.0001, now);
+      fadeGain.linearRampToValueAtTime(1.0, now + 0.85);
+      this.startScheduler(trackName);
+      return;
+    }
+
+    // Smooth cinematic crossfade: fade current track out over 360ms, swap cleanly, fade new track in over 550ms!
+    this.pendingTrack = trackName;
+    fadeGain.cancelScheduledValues(now);
+    fadeGain.setValueAtTime(Math.max(0.001, fadeGain.value), now);
+    fadeGain.linearRampToValueAtTime(0.0001, now + 0.36);
+
+    this.fadeTimerId = window.setTimeout(() => {
+      this.fadeTimerId = null;
+      if (!this.pendingTrack || !this.synth.ctx || !this.synth.bus) return;
+      const next = this.pendingTrack;
+      this.pendingTrack = null;
+      this.currentTrack = next;
+      this.stepIndex = 0;
+      this.stopCustomAudio();
+      this.applyMixMood();
+
+      const tNow = this.synth.ctx.currentTime;
+      const fg = this.synth.bus.musicFadeGain.gain;
+      fg.cancelScheduledValues(tNow);
+      fg.setValueAtTime(0.0001, tNow);
+      fg.linearRampToValueAtTime(1.0, tNow + 0.55);
+      this.startScheduler(next);
+    }, 370);
+  }
+
+  private startScheduler(trackName: string): void {
+    if (!this.synth.ctx) return;
     void this.tryCustomMp3(trackName);
-
-    this.nextStepTime = this.synth.ctx.currentTime + 0.06;
+    this.nextStepTime = this.synth.ctx.currentTime + 0.05;
     if (this.timerId === null) {
       this.timerId = window.setInterval(() => this.scheduler(), 28);
     }
   }
 
   public stop(): void {
+    if (this.fadeTimerId !== null) {
+      window.clearTimeout(this.fadeTimerId);
+      this.fadeTimerId = null;
+    }
     if (this.timerId !== null) {
       window.clearInterval(this.timerId);
       this.timerId = null;
@@ -457,7 +570,7 @@ export class MusicPlayer {
     }
 
     while (this.nextStepTime < ctx.currentTime + lookahead) {
-      renderTrackStep(track, this.stepIndex, inst, this.nextStepTime, stepDur);
+      renderTrackStep(track, this.stepIndex, inst, this.nextStepTime, stepDur, this.intensity);
       this.nextStepTime += stepDur;
       this.stepIndex = (this.stepIndex + 1) % track.length;
     }
