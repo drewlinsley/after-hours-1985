@@ -139,4 +139,20 @@ describe('After Hours Campaign, Ego Multiplier, Shop & Co-op Progression', () =>
     expect(paul.wearStage).toBe(3);
     expect(paul.mohawkCut).toBe(true);
   });
+
+  it('never rushes 1P solo players during Ego Choices and defines explicit stage objectives', () => {
+    const engine = new GameEngine();
+    engine.startNewCampaign([{ slot: 0, charId: 'paul' }], 0, true);
+    expect(engine.currentStage.objective.length).toBeGreaterThan(15);
+
+    engine.startEgoEncounter('ego_marcy');
+    expect(engine.mode).toBe('EGO_CHOICE');
+
+    // Idle for 30+ seconds (1800 ticks) in 1P solo mode — must NOT auto-expire!
+    for (let i = 0; i < 1800; i++) {
+      engine.step(new Map([[0, { mask: 0, pressed: 0 }]]));
+    }
+    expect(engine.mode).toBe('EGO_CHOICE');
+    expect(engine.egoResolvedOption).toBeNull();
+  });
 });

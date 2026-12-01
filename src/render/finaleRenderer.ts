@@ -46,26 +46,24 @@ function drawBasementFreeze(
   ctx.fillStyle = '#24182a';
   ctx.fillRect(36, 178, 52, 46);
   ctx.fillStyle = '#07060a';
-  ctx.beginPath();
-  ctx.ellipse(62, 178, 20, 6, 0, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.fillRect(42, 172, 40, 8);
   ctx.fillStyle = '#ffae34';
-  ctx.fillRect(60, 177, 4, 2);
+  ctx.fillRect(58, 174, 8, 4);
 
-  // June's mysterious silhouette watching by the turntable
-  ctx.fillStyle = '#08050d';
-  ctx.beginPath();
-  ctx.arc(108, 162, 11, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillRect(96, 174, 24, 54);
+  // June's live pixel sprite watching by the turntable!
+  const juneActor = engine.createEnemyFighter('punk', 0, 0);
+  (juneActor as { archetype: string }).archetype = 'june';
+  juneActor.animTime = engine.tick / 60;
+  juneActor.facing = 1;
+  drawFighter(ctx, juneActor, 112, 232, '#ffae34');
 
   // Other papier-mache art sculptures standing around the cellar
   for (const sx of [165, 420, 525]) {
-    ctx.fillStyle = '#dce4f2';
-    ctx.beginPath();
-    ctx.arc(sx, 212, 11, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillRect(sx - 12, 224, 24, 48);
+    const stat = engine.createEnemyFighter('punk', 0, 0);
+    (stat as { archetype: string }).archetype = 'art_freak';
+    stat.plasterCoat = 1.0;
+    stat.facing = sx > 300 ? -1 : 1;
+    drawFighter(ctx, stat, sx, 272, '#ffffff');
   }
 
   // Draw plastered George Segal players!

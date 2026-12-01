@@ -4,6 +4,7 @@ import type { GameEngine } from '../game/engine';
 import { PLAYABLE_HEROES } from '../game/story';
 import type { Fighter } from '../game/types';
 import { drawPixelText, measurePixelText } from './pixelFont';
+import { drawPixelPortrait, type PortraitId } from './pixelSprites';
 
 export function drawArcadeHUD(ctx: CanvasRenderingContext2D, engine: GameEngine): void {
   const players = engine.fighters
@@ -11,10 +12,51 @@ export function drawArcadeHUD(ctx: CanvasRenderingContext2D, engine: GameEngine)
     .sort((a, b) => a.slot - b.slot);
 
   // Top translucent dark noir HUD strip
-  ctx.fillStyle = 'rgba(6, 8, 18, 0.78)';
+  ctx.fillStyle = 'rgba(6, 8, 18, 0.84)';
   ctx.fillRect(0, 0, VIEW_W, 44);
   ctx.fillStyle = 'rgba(44, 242, 255, 0.35)';
   ctx.fillRect(0, 44, VIEW_W, 1);
+
+  // Persistent Live Objective Bar right under HUD during active gameplay so player ALWAYS knows what to do!
+  if (engine.mode === 'PLAYING') {
+    const livingEnemies = engine.fighters.filter((f) => f.team === 'enemy' && f.state !== 'ko');
+    const livingBoss = livingEnemies.find((f) => f.isBoss);
+    const softee = engine.hazards.find((h) => h.kind === 'mister_softee' && h.hp > 0);
+    let objText = `GOAL: ${engine.currentStage.objective}`;
+    let objColor = '#46ff8a';
+    if (softee) {
+      objText = 'BOSS GOAL: THROW PLASTER BAGELS INTO THE OPEN MISTER SOFTEE WINDOW & BEAT GAIL!';
+      objColor = '#ffae34';
+    } else if (livingBoss) {
+      objText = `BOSS FIGHT: DEFEAT ${livingBoss.name} TO ESCAPE THIS BLOCK!`;
+      objColor = '#ff2e88';
+    } else if (engine.locked && livingEnemies.length > 0) {
+      objText = `AMBUSH! KO ALL ${livingEnemies.length} ENEMIES TO UNLOCK THE STREET!`;
+      objColor = '#ffae34';
+    } else if (!engine.locked && engine.activeWaveIndex > 0) {
+      objText = `STREET CLEAR! HEAD RIGHT -> ${engine.currentStage.landmark}`;
+      objColor = '#2cf2ff';
+    }
+    ctx.fillStyle = 'rgba(8, 10, 22, 0.72)';
+    ctx.fillRect(0, 45, VIEW_W, 13);
+    drawPixelText(ctx, objText, VIEW_W / 2, 48, 1, objColor, 'center', '#05060f');
+  }
+
+  // Dramatic 3.5-Second Stage-Start Mission Briefing Banner (non-blocking!)
+  if (engine.mode === 'PLAYING' && engine.stageBannerTimer > 0) {
+    const alpha = engine.stageBannerTimer < 30 ? engine.stageBannerTimer / 30 : 1;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = 'rgba(7, 9, 20, 0.9)';
+    ctx.fillRect(42, 76, 556, 62);
+    ctx.strokeStyle = '#ff2e88';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(42, 76, 556, 62);
+    drawPixelText(ctx, `${engine.currentStage.clock}  ·  ${engine.currentStage.title}`, VIEW_W / 2, 86, 2, '#ffae34', 'center', '#05060f');
+    drawPixelText(ctx, engine.currentStage.objective, VIEW_W / 2, 110, 1, '#46ff8a', 'center', '#05060f');
+    drawPixelText(ctx, 'MOVE: WASD/STICK · PUNCH/PICKUP: J/Z/ATK · JUMP: K/X/JMP · PANIC: L/C', VIEW_W / 2, 124, 1, '#98a8d4', 'center', null);
+    ctx.restore();
+  }
 
   // Center Clock, Score, Wallet ($0.97 vs $1.50!), & Ego Multiplier Badge
   drawPixelText(ctx, engine.getClockText(), VIEW_W / 2, 5, 1, '#ffae34', 'center', '#05060f');
@@ -124,13 +166,13 @@ export function drawArcadeHUD(ctx: CanvasRenderingContext2D, engine: GameEngine)
   if (engine.mode === 'PLAYING' && engine.comboHits >= 2 && engine.comboDecayTimer > 0) {
     const comboCol = engine.comboHits >= 8 ? '#ff2e88' : engine.comboHits >= 4 ? '#ffae34' : '#2cf2ff';
     const popScale = engine.comboDecayTimer > 105 ? 3 : 2;
-    drawPixelText(ctx, `${engine.comboHits} HITS!`, 18, 60, popScale, comboCol, 'left', '#05060f');
+    drawPixelText(ctx, `${engine.comboHits} HITS!`, 18, 66, popScale, comboCol, 'left', '#05060f');
     if (engine.comboHits >= 5) {
       drawPixelText(
         ctx,
         engine.comboHits >= 10 ? 'KAFKA UNSTOPPABLE!!' : 'SOHO FURY!',
         18,
-        62 + popScale * 8,
+        68 + popScale * 8,
         1,
         '#ffffff',
         'left',
@@ -170,34 +212,34 @@ function drawPlayerHudPanel(
   const hero = PLAYABLE_HEROES[p.archetype as keyof typeof PLAYABLE_HEROES] || PLAYABLE_HEROES.paul;
   const barW = compact ? 70 : 126;
 
-  // Expressive mini portrait box
+  // Crisp 32×32 Pixel Bust Portrait inside HUD box!
+  const portId: PortraitId =
+    p.archetype === 'kiki'
+      ? 'kiki'
+      : p.archetype === 'horst'
+      ? 'horst'
+      : p.archetype === 'pepe'
+      ? 'pepe'
+      : 'paul';
   ctx.fillStyle = p.flashTimer > 0 ? '#ff2e88' : '#14192e';
-  ctx.fillRect(x, y, 28, 34);
-  ctx.strokeStyle = hero.accent;
+  ctx.fillRect(x, y, 32, 34);
+  drawPixelPortrait(
+    ctx,
+    portId,
+    x,
+    y + 1,
+    32,
+    Math.floor(p.animTime * 60),
+    p.state === 'attack1' || p.state === 'attack2' || p.state === 'attack3' || p.state === 'attack4' || p.state === 'special',
+    p.state === 'hurt' || p.state === 'knockdown' ? 'shock' : 'normal',
+    p.mohawkCut,
+    p.plasterCoat >= 0.85
+  );
+  ctx.strokeStyle = p.flashTimer > 0 ? '#ffffff' : hero.accent;
   ctx.lineWidth = 1.5;
-  ctx.strokeRect(x, y, 28, 34);
+  ctx.strokeRect(x, y, 32, 34);
 
-  // Stylized pixel portrait face inside box
-  ctx.fillStyle = '#f4c5a5';
-  ctx.fillRect(x + 7, y + 9, 14, 15);
-  ctx.fillStyle = p.archetype === 'paul' ? '#4a2b1c' : p.archetype === 'kiki' ? '#14141f' : '#261a14';
-  if (p.mohawkCut) {
-    ctx.fillRect(x + 12, y + 3, 4, 8);
-  } else {
-    ctx.fillRect(x + 6, y + 5, 16, 6);
-  }
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(x + 10, y + 14, 3, 3);
-  ctx.fillRect(x + 16, y + 14, 3, 3);
-  ctx.fillStyle = '#090a12';
-  ctx.fillRect(x + 11, y + 15, 2, 2);
-  ctx.fillRect(x + 17, y + 15, 2, 2);
-  if (p.archetype === 'paul') {
-    ctx.fillStyle = '#e6224d';
-    ctx.fillRect(x + 13, y + 25, 3, 7);
-  }
-
-  const rx = x + 33;
+  const rx = x + 36;
   drawPixelText(ctx, `${p.name.split(' ')[0]} ×${p.lives}`, rx, y + 1, 1, hero.accent, 'left', '#05060f');
 
   // HP Bar

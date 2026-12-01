@@ -82,6 +82,7 @@ export class GameEngine {
   public locked = false;
   public activeWaveIndex = 0;
   public goPromptTimer = 0;
+  public stageBannerTimer = 0;
 
   public score = 0;
   public highScore = 0;
@@ -363,6 +364,7 @@ export class GameEngine {
     this.locked = false;
     this.activeWaveIndex = 0;
     this.goPromptTimer = 95;
+    this.stageBannerTimer = 220;
     this.shopVisited = false;
     this.windowMurderFlash = 0;
     this.comboHits = 0;
@@ -518,7 +520,8 @@ export class GameEngine {
     this.mode = 'EGO_CHOICE';
     this.egoEncounterId = encounterId;
     this.egoCursor = 1;
-    this.egoTimer = 420;
+    // Generous 25-second timer for multi-player voting; solo play NEVER auto-expires!
+    this.egoTimer = 1500;
     this.egoVotes = {};
     this.egoResolvedOption = null;
     this.egoResultTimer = 0;
@@ -617,6 +620,7 @@ export class GameEngine {
       this.windowMurderFlash = Math.max(0, this.windowMurderFlash - 0.03);
     }
     if (this.goPromptTimer > 0) this.goPromptTimer--;
+    if (this.stageBannerTimer > 0 && this.mode === 'PLAYING') this.stageBannerTimer--;
     if (this.comboDecayTimer > 0) {
       this.comboDecayTimer--;
       if (this.comboDecayTimer === 0) this.comboHits = 0;
@@ -816,12 +820,12 @@ export class GameEngine {
         const chosen = PROLOGUE_BRAGS[this.prologueChoiceIndex];
         this.prologuePicked = true;
         this.prologueTypedChars = 0;
-        this.prologueDoneTimer = 170;
+        this.prologueDoneTimer = 540; // Plenty of time (9s) to mash & read the full rant!
         this.egoMultiplier = Math.min(5, this.egoMultiplier + chosen.egoBoost);
         this.crazyAggro += chosen.crazyBoost;
         this.score += chosen.points;
         this.egoAuditLog.push(chosen.auditBrag);
-        this.pendingEvents.push({ type: 'sfx', sfx: 'register' });
+        this.pendingEvents.push({ type: 'sfx', sfx: chosen.tier === 'unhinged' ? 'ego_unhinged' : 'ego_spicy' });
       }
     } else {
       const target = PROLOGUE_BRAGS[this.prologueChoiceIndex].typingText;
@@ -887,10 +891,12 @@ export class GameEngine {
       return;
     }
     const p0 = inputs.get(0) || { mask: 0, pressed: 0 };
+    const isMultiPlayer = this.fighters.filter((f) => f.team === 'player').length > 1;
 
     if (this.egoResolvedOption !== null) {
-      this.egoResultTimer--;
-      if (this.egoResultTimer <= 0 || (p0.pressed & (BTN_ATTACK | BTN_START | BTN_JUMP))) {
+      // Wait for player press in solo (or generous 12s auto-advance in co-op) so you can always finish reading the comeback!
+      if (isMultiPlayer) this.egoResultTimer--;
+      if ((isMultiPlayer && this.egoResultTimer <= 0) || (p0.pressed & (BTN_ATTACK | BTN_START | BTN_JUMP))) {
         const finishedId = this.egoEncounterId;
         this.egoEncounterId = null;
         this.egoResolvedOption = null;
@@ -898,13 +904,17 @@ export class GameEngine {
           this.startFinaleStage(false);
         } else {
           this.mode = 'PLAYING';
+          this.stageBannerTimer = 220;
           this.emitMusic(this.currentStage.musicTrack);
         }
       }
       return;
     }
 
-    this.egoTimer--;
+    // Only count down automatically in multiplayer co-op; solo play gives you unlimited reading time!
+    if (isMultiPlayer && this.egoTimer > 0) {
+      this.egoTimer--;
+    }
     if (p0.pressed & BTN_UP) {
       this.egoCursor = (this.egoCursor + 2) % 3;
       this.pendingEvents.push({ type: 'sfx', sfx: 'pickup' });
@@ -923,9 +933,8 @@ export class GameEngine {
       }
     }
 
-    if ((p0.pressed & (BTN_ATTACK | BTN_START | BTN_JUMP)) || this.egoTimer <= 0) {
+    if ((p0.pressed & (BTN_ATTACK | BTN_START | BTN_JUMP)) || (isMultiPlayer && this.egoTimer <= 0)) {
       this.egoVotes[0] = this.egoCursor;
-      // Majority vote (tie breaks toward the wildest/highest-index option for maximum fun!)
       const counts = [0, 0, 0];
       for (const v of Object.values(this.egoVotes)) counts[v]++;
       let chosenIdx = this.egoCursor;
@@ -939,7 +948,7 @@ export class GameEngine {
 
       const opt = enc.options[chosenIdx];
       this.egoResolvedOption = chosenIdx;
-      this.egoResultTimer = 175;
+      this.egoResultTimer = 720; // 12 seconds in co-op; unlimited in solo!
       this.egoMultiplier = Math.min(5.0, +(this.egoMultiplier + opt.egoBoost).toFixed(1));
       this.crazyAggro += opt.crazyBoost;
       this.score += Math.round(opt.points * this.egoMultiplier);

@@ -265,6 +265,7 @@ export interface StageDef {
   clock: string;
   title: string;
   subtitle: string;
+  objective: string;
   landmark: string;
   theme: StageThemeId;
   musicTrack: string;

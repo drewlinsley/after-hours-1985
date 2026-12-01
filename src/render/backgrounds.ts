@@ -28,13 +28,15 @@ export function drawStageBackground(
   const pal = STAGE_PALETTES[stage.theme];
   const lights: SceneLightAnchor[] = [];
 
-  // 1. Nocturnal NYC Sky Gradient
-  const skyGrad = ctx.createLinearGradient(0, 0, 0, WALK_MIN_Y);
-  skyGrad.addColorStop(0, pal.skyTop);
-  skyGrad.addColorStop(0.6, pal.skyMid);
-  skyGrad.addColorStop(1, pal.skyHorizon);
-  ctx.fillStyle = skyGrad;
-  ctx.fillRect(0, 0, VIEW_W, WALK_MIN_Y);
+  // 1. Classic 8-Bit Stepped & Checkerboard-Dithered Nocturnal NYC Sky!
+  ctx.fillStyle = pal.skyTop;
+  ctx.fillRect(0, 0, VIEW_W, Math.round(WALK_MIN_Y * 0.44));
+  drawPixelDither(ctx, 0, Math.round(WALK_MIN_Y * 0.38), VIEW_W, 14, pal.skyMid, 4);
+  ctx.fillStyle = pal.skyMid;
+  ctx.fillRect(0, Math.round(WALK_MIN_Y * 0.44) + 6, VIEW_W, Math.round(WALK_MIN_Y * 0.36));
+  drawPixelDither(ctx, 0, Math.round(WALK_MIN_Y * 0.74), VIEW_W, 14, pal.skyHorizon, 4);
+  ctx.fillStyle = pal.skyHorizon;
+  ctx.fillRect(0, Math.round(WALK_MIN_Y * 0.8), VIEW_W, WALK_MIN_Y - Math.round(WALK_MIN_Y * 0.8));
 
   // 2. Far 1985 Lower Manhattan Skyline (Twin Towers, Empire State, Chrysler, Water Towers!)
   if (stage.theme !== 'spring_subway' && stage.theme !== 'club_berlin') {
@@ -216,20 +218,36 @@ function drawSoHoCastIronStreet(
     const isBrick = Math.abs(b) % 2 === 1;
     ctx.fillStyle = isBrick ? '#1e1422' : '#1b2033';
     ctx.fillRect(sx, 24, blockW - 4, WALK_MIN_Y - 38);
+    // Crisp 8-bit pixel brick courses / cast-iron masonry blocks!
+    ctx.fillStyle = isBrick ? '#2b1b30' : '#242b44';
+    for (let by = 30; by < WALK_MIN_Y - 46; by += 10) {
+      const rowOff = (Math.floor(by / 10) % 2) * 12;
+      for (let bx = 4 + rowOff; bx < blockW - 14; bx += 24) {
+        ctx.fillRect(sx + bx, by, 18, 6);
+      }
+    }
 
-    // Roof cornice + classic NYC wooden rooftop water tower!
+    // Roof cornice + stepped pixel NYC wooden rooftop water tower!
     ctx.fillStyle = '#0e111f';
     ctx.fillRect(sx - 2, 20, blockW, 7);
+    ctx.fillStyle = '#252c45';
+    ctx.fillRect(sx, 22, blockW - 4, 2);
     if (Math.abs(b) % 3 === 0) {
       ctx.fillStyle = '#181424';
-      ctx.fillRect(sx + 148, 2, 24, 16);
-      ctx.beginPath();
-      ctx.moveTo(sx + 146, 2);
-      ctx.lineTo(sx + 160, -6);
-      ctx.lineTo(sx + 174, 2);
-      ctx.fill();
-      ctx.fillRect(sx + 152, 18, 2, 6);
-      ctx.fillRect(sx + 166, 18, 2, 6);
+      ctx.fillRect(sx + 148, 4, 24, 14);
+      ctx.fillStyle = '#2e243d';
+      ctx.fillRect(sx + 150, 6, 20, 2);
+      ctx.fillRect(sx + 150, 12, 20, 2);
+      // Stepped pixel conical roof
+      ctx.fillStyle = '#14101e';
+      ctx.fillRect(sx + 146, 2, 28, 2);
+      ctx.fillRect(sx + 150, 0, 20, 2);
+      ctx.fillRect(sx + 154, -2, 12, 2);
+      ctx.fillRect(sx + 158, -4, 4, 2);
+      // Wooden stilts
+      ctx.fillStyle = '#181424';
+      ctx.fillRect(sx + 151, 18, 3, 6);
+      ctx.fillRect(sx + 166, 18, 3, 6);
     }
 
     // Corinthian cast-iron vertical columns
@@ -375,13 +393,15 @@ function drawSoHoCastIronStreet(
         ctx.fillStyle = s % 2 === 0 ? '#ff6a24' : '#f0f4ff';
         ctx.fillRect(stackX, stackY - 32 + s * 8, 10, 8);
       }
-      // Rising volumetric steam puffs tinted by neon
+      // Rising crisp pixel steam puffs tinted by neon
       for (let i = 0; i < 4; i++) {
         const phase = ((tick * 0.6 + i * 25 + b * 11) % 100) / 100;
+        const size = Math.round((8 + phase * 18) / 2) * 2;
+        const px = Math.round(stackX + 5 + Math.sin(phase * 6) * 8 - size / 2);
+        const py = Math.round(stackY - 36 - phase * 68 - size / 2);
         ctx.fillStyle = `rgba(185, 210, 255, ${(1 - phase) * 0.22})`;
-        ctx.beginPath();
-        ctx.arc(stackX + 5 + Math.sin(phase * 6) * 8, stackY - 36 - phase * 68, 7 + phase * 18, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.fillRect(px + 2, py, size - 4, size);
+        ctx.fillRect(px, py + 2, size, size - 4);
       }
     }
   }
@@ -659,20 +679,18 @@ function drawClubBerlinInterior(
   // Elevated Spotlight Catwalk with Martin Scorsese's Cameo Silhouette!
   ctx.fillStyle = '#080410';
   ctx.fillRect(0, 32, VIEW_W, 8);
-  // Pulsing background mosh-pit silhouettes bouncing to 185 BPM hardcore punk!
-  ctx.fillStyle = '#0c0516';
+  // Pulsing 8-bit pixel mosh-pit silhouettes bouncing to 185 BPM hardcore punk!
   for (let i = 0; i < 18; i++) {
-    const px = ((i * 42 - cameraX * 0.5) % (VIEW_W + 60) + VIEW_W + 60) % (VIEW_W + 60) - 30;
-    const bounce = Math.abs(Math.sin(tick * 0.24 + i * 1.3)) * 8;
-    ctx.beginPath();
-    ctx.arc(px, 168 - bounce, 7, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillRect(px - 8, 175 - bounce, 16, 26);
+    const px = Math.round(((i * 42 - cameraX * 0.5) % (VIEW_W + 60) + VIEW_W + 60) % (VIEW_W + 60) - 30);
+    const bounce = Math.round(Math.abs(Math.sin(tick * 0.24 + i * 1.3)) * 8);
+    ctx.fillStyle = '#0c0516';
+    ctx.fillRect(px - 6, 162 - bounce, 12, 12);
+    ctx.fillRect(px - 8, 174 - bounce, 16, 26);
     // Spiked punk mohawks in crowd
     if (i % 2 === 0) {
       ctx.fillStyle = i % 4 === 0 ? '#ff1f9b' : '#00f0ff';
-      ctx.fillRect(px - 2, 155 - bounce, 4, 8);
-      ctx.fillStyle = '#0c0516';
+      ctx.fillRect(px - 2, 152 - bounce, 4, 10);
+      ctx.fillRect(px - 4, 156 - bounce, 8, 4);
     }
   }
   // Sweeping neon club laser beams!
@@ -692,17 +710,15 @@ function drawClubBerlinInterior(
   const boothX = 320;
   ctx.fillStyle = '#140b22';
   ctx.fillRect(boothX - 28, 8, 56, 26);
-  // Scorsese cameo silhouette (glasses + beard + spotlight housing!)
+  // Scorsese cameo pixel silhouette (glasses + beard + spotlight housing!)
   ctx.fillStyle = '#05020a';
-  ctx.beginPath();
-  ctx.arc(boothX - 6, 18, 6, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillRect(boothX - 12, 23, 12, 10);
+  ctx.fillRect(boothX - 11, 12, 10, 11);
+  ctx.fillRect(boothX - 13, 23, 14, 10);
+  ctx.fillStyle = '#2cf2ff';
+  ctx.fillRect(boothX - 7, 15, 5, 2); // Scorsese glasses glint!
   // Spotlight projector pointing toward sweeping spotlightX
   ctx.fillStyle = '#fff9d6';
-  ctx.beginPath();
-  ctx.arc(boothX + 10, 26, 6, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.fillRect(boothX + 6, 21, 10, 10);
 
   // Add sweeping volumetric spotlight cone!
   lights.push({
@@ -714,4 +730,22 @@ function drawClubBerlinInterior(
     cone: { spreadX: 120, height: 270 },
     anamorphic: true,
   });
+}
+
+function drawPixelDither(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  color: string,
+  step = 4
+): void {
+  ctx.fillStyle = color;
+  for (let yy = y; yy < y + h; yy += step) {
+    const off = (Math.floor((yy - y) / step) % 2) * step;
+    for (let xx = x + off; xx < x + w; xx += step * 2) {
+      ctx.fillRect(xx, yy, step, step);
+    }
+  }
 }
