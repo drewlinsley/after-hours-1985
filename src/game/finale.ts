@@ -40,10 +40,12 @@ export interface FinaleState {
 }
 
 const VAN_BANTER = [
+  'PAUL: "HOW DID I GET HERE?! SAME AS IT EVER WAS!!"',
   'NEIL: "ART SURE IS UGLY, MAN!"',
   'PEPE: "THE UGLIER THE ART, THE MORE IT\'S WORTH!"',
   'NEIL: "I THINK IT\'S GEORGE SEGAL!"',
   'PEPE: "THE GUY FROM WHO\'S AFRAID OF VIRGINIA WOOLF?!"',
+  'PAUL: "THIS IS NOT MY BEAUTIFUL LOFT!!"',
   'NEIL: "NO MAN, THE SCULPTOR!!"',
 ];
 
@@ -123,7 +125,7 @@ export function stepFinale(
           p.vz = 0;
           p.facing = 1;
         });
-        events.push({ type: 'music', music: 'noir_streets' });
+        events.push({ type: 'music', music: 'once_in_a_lifetime' });
         bubbles.push({
           id: nextId(),
           x: 240,

@@ -159,12 +159,16 @@ function bootstrap(): void {
     }, 350);
   }
 
+  let jukeboxOialLocked = false;
+
   function handleEngineEvents(events: NetGameEvent[]): void {
     for (const ev of events) {
       if (ev.type === 'sfx' && ev.sfx) {
         synth.playSfx(ev.sfx);
       } else if (ev.type === 'music' && ev.music) {
-        music.play(ev.music);
+        if (!jukeboxOialLocked) {
+          music.play(ev.music);
+        }
       } else if (ev.type === 'flash' && ev.color) {
         engine.screenFlashColor = ev.color;
         engine.screenFlashAlpha = ev.intensity ?? 0.6;
@@ -258,6 +262,35 @@ function bootstrap(): void {
     synth.setMusicEnabled(next);
     btnMusic.classList.toggle('active', next);
     btnMusic.textContent = `MUSIC: ${next ? 'ON' : 'OFF'}`;
+  });
+
+  const btnOial = document.getElementById('btn-oial');
+  btnOial?.addEventListener('click', () => {
+    ensureAudioStarted();
+    jukeboxOialLocked = !jukeboxOialLocked;
+    btnOial.classList.toggle('active', jukeboxOialLocked);
+    if (jukeboxOialLocked) {
+      synth.setMusicEnabled(true);
+      btnMusic.classList.add('active');
+      btnMusic.textContent = 'MUSIC: ON';
+      music.play('once_in_a_lifetime');
+      btnOial.textContent = '♪ PLAYING: ONCE IN A LIFETIME';
+      if (engine.mode === 'PLAYING' && engine.fighters[0]) {
+        engine.bubbles.push({
+          id: `oial_${engine.tick}`,
+          x: engine.fighters[0].x,
+          y: engine.fighters[0].y - 78,
+          text: 'HOW DID I GET HERE?! SAME AS IT EVER WAS!!',
+          timer: 95,
+          maxTimer: 95,
+          color: '#ffe55c',
+        });
+      }
+    } else {
+      btnOial.textContent = '♪ ONCE IN A LIFETIME';
+      music.play(engine.mode === 'PLAYING' ? engine.currentStage.musicTrack : 'title');
+    }
+    canvas.focus();
   });
 
   const btnSfx = document.getElementById('btn-sfx')!;

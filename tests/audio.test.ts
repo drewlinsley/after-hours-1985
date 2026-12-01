@@ -16,6 +16,7 @@ describe('Studio Audio Engine & Movie Soundtrack Integrity', () => {
         'club_berlin',
         'softee_boss',
         'junes_basement',
+        'once_in_a_lifetime',
       ])
     );
 

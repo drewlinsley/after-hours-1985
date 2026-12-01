@@ -283,6 +283,62 @@ export const STUDIO_TRACKS: Record<string, StudioTrackDef> = {
       'kick', null, null, 'brush', null, null, 'openhat', null, null,
     ],
   },
+
+  // 8. Talking Heads x Brian Eno "Once in a Lifetime" (1980) Hypnotic Afrobeat-Synth Anthem!
+  // Plays during Stage 4 (Mercer St. Wanted Posters), Stage 7B (George Segal Van Escape),
+  // and anytime via the cabinet "♪ ONCE IN A LIFETIME" jukebox toggle!
+  once_in_a_lifetime: {
+    name: 'once_in_a_lifetime',
+    bpm: 118,
+    stepsPerBeat: 4,
+    length: 64,
+    padChords: {
+      // Bars 1-2: Hypnotic Brian Eno shimmering D / G-over-D drone ("And you may find yourself...")
+      0: { notes: [50, 57, 62, 66, 69], durSteps: 16, vol: 0.21, instrument: 'pad' }, // D major9
+      16: { notes: [50, 55, 59, 62, 67], durSteps: 16, vol: 0.2, instrument: 'rhodes' }, // G/D
+      // Bars 3-4: Ecstatic major chorus lift ("Letting the days go by / Same as it ever was!")
+      32: { notes: [50, 54, 57, 62, 66], durSteps: 8, vol: 0.24, instrument: 'pad' }, // D major
+      40: { notes: [55, 59, 62, 67, 71], durSteps: 8, vol: 0.24, instrument: 'rhodes' }, // G major
+      48: { notes: [57, 61, 64, 69, 73], durSteps: 8, vol: 0.24, instrument: 'pad' }, // A major
+      56: { notes: [55, 59, 62, 67, 71], durSteps: 8, vol: 0.24, instrument: 'rhodes' }, // G major
+    },
+    bassInstrument: 'fm',
+    // Iconic hypnotic polyrhythmic afrobeat FM bassline (syncopated D2-A2-C3-D3 bounce!)
+    bass: [
+      38, null, null, 45, null, 38, 48, null, 50, null, 45, null, 38, null, 48, null,
+      38, null, null, 43, null, 38, 47, null, 50, null, 43, null, 38, 45, 48, null,
+      38, null, 50, null, 45, null, 38, null, 43, null, 55, null, 50, null, 43, null,
+      45, null, 57, null, 52, null, 45, null, 43, null, 55, null, 50, 48, 45, null,
+    ],
+    // Shimmering syncopated woody marimba cross-rhythm (pure Remain in Light polyrhythm!)
+    ostinatoInstrument: 'marimba',
+    ostinato: [
+      62, null, 66, null, null, 69, null, 66, 62, null, null, 69, 67, null, 64, null,
+      62, null, 67, null, null, 71, null, 67, 62, null, null, 71, 69, null, 67, null,
+      62, 66, null, 69, null, 74, 69, null, 67, 71, null, 74, null, 71, 67, null,
+      69, 73, null, 76, null, 73, 69, null, 67, 71, null, 74, 71, null, 69, null,
+    ],
+    // Soaring existential chorus synth-brass anthem!
+    leadInstrument: 'brass',
+    lead: [
+      null, null, null, null, 74, null, 74, null, 76, null, 74, null, null, null, null, null,
+      null, null, null, null, 71, null, 74, null, 76, null, 74, null, 71, null, null, null,
+      78, null, 78, null, 81, null, 78, null, 79, null, 79, null, 83, null, 79, null,
+      81, null, 79, null, 78, null, 76, null, 74, null, 71, null, 74, null, null, null,
+    ],
+    leadDurs: { 4: 2, 8: 2, 20: 2, 24: 2, 32: 2, 36: 3, 40: 2, 44: 3, 48: 2, 52: 2, 56: 3, 60: 4 },
+    // Crisp 1980 afrobeat motorik groove (4-on-the-floor pulse + syncopated claps & open hats!)
+    drums: [
+      'kick', 'hat', 'hat', 'hat', ['snare', 'clap'], 'hat', 'openhat', 'hat',
+      'kick', 'hat', 'hat', 'kick', 'snare', 'hat', 'hat', 'hat',
+      'kick', 'hat', 'openhat', 'hat', ['snare', 'clap'], 'hat', 'hat', 'hat',
+      'kick', 'hat', 'hat', 'kick', 'snare', 'hat', 'openhat', 'hat',
+      ['kick', 'crash'], 'hat', 'hat', 'hat', ['snare', 'clap'], 'hat', 'openhat', 'hat',
+      'kick', 'hat', 'kick', 'hat', ['snare', 'clap'], 'hat', 'hat', 'hat',
+      'kick', 'hat', 'openhat', 'hat', ['snare', 'clap'], 'hat', 'hat', 'hat',
+      'kick', 'hat', 'kick', 'hat', ['snare', 'clap'], 'hat', 'openhat', 'hat',
+    ],
+  },
 };
 
 export function renderTrackStep(

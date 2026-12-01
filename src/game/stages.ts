@@ -201,7 +201,7 @@ export const STAGES: StageDef[] = [
     objective: 'OUTRUN THE WANTED POSTERS & BREAK PAST THE KAFKA DOORMAN!',
     landmark: 'MERCER & BROOME ST · ALLEYWAY',
     theme: 'murder_alley',
-    musicTrack: 'noir_streets',
+    musicTrack: 'once_in_a_lifetime',
     bossMusicTrack: 'softee_boss',
     length: 2080,
     rainIntensity: 1.0,
