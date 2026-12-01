@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { BTN_ATTACK, BTN_JUMP, BTN_RIGHT, BTN_SPECIAL } from '../src/game/constants';
+import {
+  BTN_ATTACK,
+  BTN_DOWN,
+  BTN_JUMP,
+  BTN_LEFT,
+  BTN_RIGHT,
+  BTN_SPECIAL,
+  BTN_UP,
+  getComboHeatDamageMult,
+  getComboHeatLevel,
+} from '../src/game/constants';
 import { GameEngine } from '../src/game/engine';
 import { InputManager } from '../src/game/input';
 import type { InputState } from '../src/game/types';
@@ -190,5 +200,101 @@ describe('2.5D Beat-Em-Up Combat Engine', () => {
     input.clearVirtual();
     const frame3 = input.sample(0);
     expect(frame3.mask).toBe(0);
+  });
+
+  it('allows instant direction pivoting mid-combo when holding opposite direction', () => {
+    const engine = new GameEngine();
+    engine.startNewCampaign([{ slot: 0, charId: 'paul' }], 0, true);
+    engine.mode = 'PLAYING';
+    const paul = engine.fighters[0];
+    paul.facing = 1;
+
+    // Start jab facing right
+    stepFrames(engine, 4, { mask: BTN_ATTACK, pressed: BTN_ATTACK });
+    expect(paul.state).toBe('attack1');
+    expect(paul.facing).toBe(1);
+
+    // Hold LEFT and buffer 2nd hit -> must pivot to facing -1!
+    stepFrames(engine, 14, { mask: BTN_LEFT | BTN_ATTACK, pressed: BTN_ATTACK });
+    expect(paul.facing).toBe(-1);
+  });
+
+  it('heats up player power on bigger combos and unleashes SF power moves with selfish co-op friendly fire', () => {
+    expect(getComboHeatLevel(2)).toBe(0);
+    expect(getComboHeatLevel(5)).toBe(1);
+    expect(getComboHeatLevel(10)).toBe(2);
+    expect(getComboHeatLevel(15)).toBe(3);
+    expect(getComboHeatDamageMult(3)).toBeGreaterThan(1.5);
+
+    const engine = new GameEngine();
+    engine.startNewCampaign(
+      [
+        { slot: 0, charId: 'paul' },
+        { slot: 1, charId: 'kiki' },
+      ],
+      0,
+      true
+    );
+    engine.mode = 'PLAYING';
+    const paul = engine.fighters[0];
+    const kiki = engine.fighters[1];
+    paul.x = 180;
+    paul.y = 260;
+    paul.panic = 100;
+    paul.invulnTimer = 0;
+    kiki.x = 225;
+    kiki.y = 260;
+    kiki.invulnTimer = 0;
+    const kikiStartHp = kiki.hp;
+
+    // Trigger FORWARD + SPECIAL -> Kafka Hadouken orb + selfishly blasts co-op partner Kiki!
+    stepFrames(engine, 10, { mask: BTN_RIGHT | BTN_SPECIAL, pressed: BTN_SPECIAL });
+    expect(engine.props.some((p) => p.kind === 'hadouken_orb')).toBe(true);
+    expect(kiki.hp).toBeLessThan(kikiStartHp);
+
+    // Trigger UP + SPECIAL -> Yuppie Shoryuken!
+    paul.state = 'idle';
+    paul.stateTimer = 0;
+    paul.panic = 100;
+    stepFrames(engine, 2, { mask: BTN_UP | BTN_SPECIAL, pressed: BTN_SPECIAL });
+    expect(paul.state).toBe('shoryuken');
+
+    // Trigger DOWN + SPECIAL -> Midnight Hurricane Kick!
+    paul.state = 'idle';
+    paul.stateTimer = 0;
+    paul.z = 0;
+    paul.vz = 0;
+    paul.panic = 100;
+    stepFrames(engine, 2, { mask: BTN_DOWN | BTN_SPECIAL, pressed: BTN_SPECIAL });
+    expect(paul.state).toBe('tatsumaki');
+  });
+
+  it('turns speech bubbles into bouncing stress bubbles at low HP and pops them when healed healthy', () => {
+    const engine = new GameEngine();
+    engine.startNewCampaign([{ slot: 0, charId: 'paul' }], 0, true);
+    engine.mode = 'PLAYING';
+    const paul = engine.fighters[0];
+    paul.hp = Math.round(paul.maxHp * 0.45); // low HP -> stressed!
+
+    engine.bubbles.push({
+      id: 'b_stress_test',
+      x: 200,
+      y: 200,
+      text: 'WHERE IS MY $20?!',
+      timer: 2,
+      maxTimer: 60,
+      color: '#ffae34',
+    });
+
+    // Step 15 frames -> bubble should detach into a bouncing stress bubble instead of disappearing!
+    stepFrames(engine, 15);
+    const bouncing = engine.bubbles.find((b) => b.id === 'b_stress_test');
+    expect(bouncing).toBeDefined();
+    expect(bouncing?.stressBouncing).toBe(true);
+
+    // Now heal Paul above 72% HP -> bouncing stress bubble must POP immediately!
+    paul.hp = paul.maxHp;
+    stepFrames(engine, 2);
+    expect(engine.bubbles.some((b) => b.stressBouncing)).toBe(false);
   });
 });

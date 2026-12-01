@@ -360,6 +360,12 @@ function resolveSpritePose(f: Fighter): SpritePose {
       return 'throw';
     case 'special':
       return 'special';
+    case 'hadouken':
+      return 'hadouken';
+    case 'shoryuken':
+      return 'shoryuken';
+    case 'tatsumaki':
+      return 'tatsumaki';
     case 'windup':
       return 'windup';
     case 'hurt':
@@ -383,7 +389,8 @@ export function drawFighter(
   screenX: number,
   screenY: number,
   rimTint: string,
-  isReflection = false
+  isReflection = false,
+  heatLevel = 0
 ): void {
   if (f.team === 'enemy' && f.state === 'ko' && f.koFadeTimer < 30 && Math.floor(f.koFadeTimer / 3) % 2 === 0) {
     return;
@@ -464,9 +471,31 @@ export function drawFighter(
   const prevSmooth = ctx.imageSmoothingEnabled;
   ctx.imageSmoothingEnabled = false;
 
+  // Blazing Combo HEAT-UP Aura behind heated-up players (Level 1 Amber / Level 2 Magenta / Level 3 Cyan-Gold Inferno!)
+  if (heatLevel > 0 && f.team === 'player' && !isReflection) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const auraCol = heatLevel === 3 ? '#2cf2ff' : heatLevel === 2 ? '#ff2e88' : '#ffae34';
+    const pulse = 0.88 + Math.sin(f.animTime * 22) * 0.14;
+    const g = ctx.createRadialGradient(0, -34, 4, 0, -34, (24 + heatLevel * 7) * pulse);
+    g.addColorStop(0, auraCol);
+    g.addColorStop(0.55, heatLevel === 3 ? 'rgba(255, 229, 92, 0.35)' : 'rgba(255, 46, 136, 0.25)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(-38, -76, 76, 82);
+    // Rising neon flame wisps
+    ctx.fillStyle = heatLevel === 3 ? '#ffe55c' : auraCol;
+    for (let i = 0; i < heatLevel * 2 + 1; i++) {
+      const fx = Math.sin(f.animTime * 14 + i * 2.1) * 14;
+      const fy = -8 - ((f.animTime * 75 + i * 19) % 58);
+      ctx.fillRect(Math.round(fx - 1), Math.round(fy), 3, 6);
+    }
+    ctx.restore();
+  }
+
   if (sprite) {
-    // 26×34 pixel matrix drawn at crisp 2× = 52×68px, anchored at feet (x=26, y=66)!
-    ctx.drawImage(sprite, -26, -66, 52, 68);
+    // High-detail 44×58 SNES pixel art drawn at crisp 54×71px anchored at feet!
+    ctx.drawImage(sprite, -27, -69, 54, 71);
   }
 
   // Progressive white plaster smudges on Stage 7C Paul
@@ -516,6 +545,39 @@ export function drawFighter(
 export function drawProp(ctx: CanvasRenderingContext2D, p: Prop, screenX: number, screenY: number): void {
   const x = Math.round(screenX);
   const y = Math.round(screenY - p.z);
+
+  // Blazing Street Fighter KAFKA HADOUKEN Energy Fireball!
+  if (p.kind === 'hadouken_orb') {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.globalCompositeOperation = 'lighter';
+    const dir = p.vx >= 0 ? 1 : -1;
+    // Comet tail
+    const tail = ctx.createLinearGradient(0, 0, -dir * 44, 0);
+    tail.addColorStop(0, 'rgba(44, 242, 255, 0.9)');
+    tail.addColorStop(0.5, 'rgba(255, 46, 136, 0.5)');
+    tail.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = tail;
+    ctx.beginPath();
+    ctx.moveTo(0, -14);
+    ctx.lineTo(-dir * 46, 0);
+    ctx.lineTo(0, 14);
+    ctx.closePath();
+    ctx.fill();
+    // Glowing plasma sphere
+    const orb = ctx.createRadialGradient(0, 0, 2, 0, 0, 22);
+    orb.addColorStop(0, '#ffffff');
+    orb.addColorStop(0.38, '#2cf2ff');
+    orb.addColorStop(0.75, 'rgba(255, 46, 136, 0.65)');
+    orb.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = orb;
+    ctx.beginPath();
+    ctx.arc(0, 0, 22, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    return;
+  }
+
   const animFrame = Math.floor(Date.now() / 130) % 2;
   const sprite = getPropSprite(p.kind, animFrame);
 

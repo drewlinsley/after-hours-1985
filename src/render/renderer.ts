@@ -1,4 +1,4 @@
-import { VIEW_H, VIEW_W } from '../game/constants';
+import { getComboHeatLevel, VIEW_H, VIEW_W } from '../game/constants';
 import type { GameEngine } from '../game/engine';
 import { drawStageBackground } from './backgrounds';
 import { drawFighter, drawProp, drawVehicleHazard } from './characterArt';
@@ -103,27 +103,46 @@ export class GameRenderer {
       engine.shopVisited
     );
 
-    // Add dynamic glowing anchors for burning barrels & player Panic Specials!
+    // Add dynamic glowing anchors for burning barrels, Hadouken fireballs, Power Moves & Heated-Up Players!
+    const heatLevel = getComboHeatLevel(engine.comboHits);
     for (const p of engine.props) {
       if (p.kind === 'flame_barrel') {
         lights.push({
           x: p.x - camX,
           y: p.y - 36,
-          radius: 105,
+          radius: 120,
           color: '#ff6e24',
-          intensity: 0.75 + Math.sin(engine.tick * 0.35 + p.x) * 0.12,
+          intensity: 0.85 + Math.sin(engine.tick * 0.35 + p.x) * 0.12,
+        });
+      } else if (p.kind === 'hadouken_orb') {
+        lights.push({
+          x: p.x - camX,
+          y: p.y - p.z,
+          radius: 135,
+          color: '#2cf2ff',
+          intensity: 1.0,
+          anamorphic: true,
         });
       }
     }
     for (const f of engine.fighters) {
-      if (f.state === 'special') {
+      if (f.state === 'special' || f.state === 'hadouken' || f.state === 'shoryuken' || f.state === 'tatsumaki') {
         lights.push({
           x: f.x - camX,
-          y: f.y - 36,
-          radius: 140,
-          color: '#2cf2ff',
-          intensity: 0.95,
+          y: f.y - f.z - 36,
+          radius: 165,
+          color: f.state === 'shoryuken' ? '#ffae34' : f.state === 'tatsumaki' ? '#ff2e88' : '#2cf2ff',
+          intensity: 1.0,
           anamorphic: true,
+        });
+      } else if (f.team === 'player' && heatLevel > 0) {
+        lights.push({
+          x: f.x - camX,
+          y: f.y - f.z - 32,
+          radius: 85 + heatLevel * 22,
+          color: heatLevel === 3 ? '#2cf2ff' : heatLevel === 2 ? '#ff2e88' : '#ffae34',
+          intensity: 0.45 + heatLevel * 0.16,
+          anamorphic: heatLevel >= 2,
         });
       }
     }
@@ -146,7 +165,7 @@ export class GameRenderer {
           ctx.beginPath();
           ctx.ellipse(Math.round(sx), Math.round(f.y + 2), 18 * shadowScale, 6 * shadowScale, 0, 0, Math.PI * 2);
           ctx.fill();
-          drawFighter(ctx, f, sx, f.y, pal.rimTint);
+          drawFighter(ctx, f, sx, f.y, pal.rimTint, false, f.team === 'player' ? heatLevel : 0);
         },
       });
     }

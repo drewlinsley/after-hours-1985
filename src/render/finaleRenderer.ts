@@ -3,6 +3,7 @@ import { getEgoLabel } from '../game/egoChoices';
 import type { GameEngine } from '../game/engine';
 import { OFFICE_AUDIT_TYPE_STRING } from '../game/finale';
 import { drawFighter } from './characterArt';
+import { drawCinematicArtwork } from './cutsceneImages';
 import { drawPixelText, drawWrappedPixelText } from './pixelFont';
 
 export function drawFinaleStage(ctx: CanvasRenderingContext2D, engine: GameEngine): void {
@@ -19,100 +20,122 @@ export function drawFinaleStage(ctx: CanvasRenderingContext2D, engine: GameEngin
   }
 }
 
+/**
+ * STAGE 7A — JUNE'S BASEMENT (PAPIER-MACHE HIDE)
+ * Uses our rich SNES anime basement artwork + interactive cellar floor,
+ * animated Gail & Mob flashlight beam from the open cellar stairwell, and crystal-clear freeze/breathe HUD!
+ */
 function drawBasementFreeze(
   ctx: CanvasRenderingContext2D,
   engine: GameEngine,
   players: GameEngine['fighters']
 ): void {
   const f = engine.finale!;
-  // Smoky dark Club Berlin cellar
-  ctx.fillStyle = '#0d0912';
-  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 
-  // Brick basement wall & cellar hatch overhead
-  ctx.fillStyle = '#1b1222';
-  ctx.fillRect(0, 44, VIEW_W, 180);
-  ctx.fillStyle = '#2d1c36';
-  for (let y = 56; y < 214; y += 20) {
-    for (let x = (y % 40 === 0 ? 0 : 20); x < VIEW_W; x += 48) {
-      ctx.fillRect(x, y, 42, 14);
-    }
+  // 1. Rich SNES Anime Basement Art Backdrop (brick arches, hanging bulb, statues, turntable!)
+  const drew = drawCinematicArtwork(ctx, 'june_basement', 0, 44, VIEW_W, VIEW_H - 44, engine.tick, {
+    zoom: 1.03,
+    panSpeed: 0.005,
+    verticalBias: 0.35,
+  });
+  if (!drew) {
+    ctx.fillStyle = '#140c1a';
+    ctx.fillRect(0, 44, VIEW_W, VIEW_H - 44);
   }
-  // Basement concrete floor
-  ctx.fillStyle = '#14111c';
+
+  // Darken backdrop & carve grounded cellar stone floor plane so sprites read with 100% clarity!
+  ctx.fillStyle = 'rgba(8, 5, 14, 0.54)';
+  ctx.fillRect(0, 44, VIEW_W, VIEW_H - 44);
+
+  const floorGrad = ctx.createLinearGradient(0, 224, 0, VIEW_H);
+  floorGrad.addColorStop(0, 'rgba(20, 15, 28, 0.72)');
+  floorGrad.addColorStop(1, 'rgba(10, 8, 16, 0.96)');
+  ctx.fillStyle = floorGrad;
   ctx.fillRect(0, 224, VIEW_W, VIEW_H - 224);
+  ctx.fillStyle = 'rgba(255, 185, 95, 0.16)';
+  ctx.fillRect(0, 224, VIEW_W, 2);
 
-  // Spinning cabaret turntable ("Is That All There Is?" mood!)
-  ctx.fillStyle = '#24182a';
-  ctx.fillRect(36, 178, 52, 46);
-  ctx.fillStyle = '#07060a';
-  ctx.fillRect(42, 172, 40, 8);
-  ctx.fillStyle = '#ffae34';
-  ctx.fillRect(58, 174, 8, 4);
+  // Open Cellar Stairwell Hatch overhead where Gail & the mob sweep their flashlights!
+  ctx.fillStyle = '#07050c';
+  ctx.fillRect(f.flashlightX - 38, 44, 76, 18);
+  ctx.strokeStyle = f.caughtTimer > 0 ? '#ff2e88' : '#ffae34';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(f.flashlightX - 38, 44, 76, 18);
+  drawPixelText(ctx, 'MOB BEAM', f.flashlightX, 49, 1, f.caughtTimer > 0 ? '#ff2e88' : '#ffe58f', 'center', null);
 
-  // June's live pixel sprite watching by the turntable!
-  const juneActor = engine.createEnemyFighter('punk', 0, 0);
-  (juneActor as { archetype: string }).archetype = 'june';
-  juneActor.animTime = engine.tick / 60;
-  juneActor.facing = 1;
-  drawFighter(ctx, juneActor, 112, 232, '#ffae34');
-
-  // Other papier-mache art sculptures standing around the cellar
-  for (const sx of [165, 420, 525]) {
+  // Other plaster art sculptures standing on the cellar floor (camouflage!)
+  for (const sx of [150, 448, 550]) {
+    ctx.fillStyle = 'rgba(0,0,0,0.5)';
+    ctx.beginPath();
+    ctx.ellipse(sx, 278, 18, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
     const stat = engine.createEnemyFighter('punk', 0, 0);
     (stat as { archetype: string }).archetype = 'art_freak';
     stat.plasterCoat = 1.0;
-    stat.facing = sx > 300 ? -1 : 1;
-    drawFighter(ctx, stat, sx, 272, '#ffffff');
+    stat.facing = sx > 320 ? -1 : 1;
+    drawFighter(ctx, stat, sx, 276, '#ffae34');
   }
 
-  // Draw plastered George Segal players!
+  // Plastered George Segal Player Statue(s)!
   for (const p of players) {
-    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
     ctx.beginPath();
-    ctx.ellipse(p.x, p.y + 2, 18, 6, 0, 0, Math.PI * 2);
+    ctx.ellipse(p.x, p.y + 2, 20, 7, 0, 0, Math.PI * 2);
     ctx.fill();
-    drawFighter(ctx, p, p.x, p.y, '#ffae34');
+    drawFighter(ctx, p, p.x, p.y, '#ffe58f');
+    // Clear "YOU (STATUE)" tag so the player never loses track of themselves!
+    drawPixelText(ctx, 'YOU', p.x, p.y - 78, 1, '#2cf2ff', 'center', '#05060f');
   }
 
-  // Gail's Sweeping Volumetric Flashlight Cone carving through pitch darkness!
+  // Sweeping Volumetric Mob Flashlight Beam cutting through the cellar!
+  const inDanger = players.some((p) => Math.abs(p.x - f.flashlightX) < f.flashlightWidth * 0.54);
   ctx.save();
-  ctx.fillStyle = 'rgba(4, 3, 10, 0.72)';
-  ctx.fillRect(0, 44, VIEW_W, VIEW_H - 44);
-
   ctx.globalCompositeOperation = 'lighter';
-  const beamGrad = ctx.createLinearGradient(f.flashlightX, 46, f.flashlightX, 345);
-  beamGrad.addColorStop(0, f.caughtTimer > 0 ? 'rgba(255, 40, 80, 0.85)' : 'rgba(255, 246, 190, 0.78)');
-  beamGrad.addColorStop(0.75, f.caughtTimer > 0 ? 'rgba(255, 40, 80, 0.25)' : 'rgba(255, 228, 145, 0.24)');
+  const beamGrad = ctx.createLinearGradient(f.flashlightX, 58, f.flashlightX, 348);
+  beamGrad.addColorStop(0, f.caughtTimer > 0 ? 'rgba(255, 36, 76, 0.88)' : 'rgba(255, 248, 195, 0.82)');
+  beamGrad.addColorStop(0.65, f.caughtTimer > 0 ? 'rgba(255, 36, 76, 0.28)' : 'rgba(255, 224, 130, 0.26)');
   beamGrad.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = beamGrad;
   ctx.beginPath();
-  ctx.moveTo(f.flashlightX - 14, 46);
-  ctx.lineTo(f.flashlightX + 14, 46);
-  ctx.lineTo(f.flashlightX + f.flashlightWidth * 0.65, 348);
-  ctx.lineTo(f.flashlightX - f.flashlightWidth * 0.65, 348);
+  ctx.moveTo(f.flashlightX - 18, 58);
+  ctx.lineTo(f.flashlightX + 18, 58);
+  ctx.lineTo(f.flashlightX + f.flashlightWidth * 0.68, 348);
+  ctx.lineTo(f.flashlightX - f.flashlightWidth * 0.68, 348);
   ctx.closePath();
+  ctx.fill();
+
+  // Floor spotlight pool
+  const pool = ctx.createRadialGradient(f.flashlightX, 286, 6, f.flashlightX, 286, f.flashlightWidth * 0.65);
+  pool.addColorStop(0, f.caughtTimer > 0 ? 'rgba(255, 46, 92, 0.5)' : 'rgba(255, 244, 185, 0.45)');
+  pool.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = pool;
+  ctx.beginPath();
+  ctx.ellipse(f.flashlightX, 286, f.flashlightWidth * 0.65, 26, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 
-  // Phase 7A HUD instructions & gauges
-  const inDanger = players.some((p) => Math.abs(p.x - f.flashlightX) < f.flashlightWidth * 0.52);
+  // Crisp Mission & Action Callout Banner!
+  ctx.fillStyle = 'rgba(8, 9, 20, 0.86)';
+  ctx.fillRect(48, 68, 544, 38);
+  ctx.strokeStyle = inDanger ? '#ff2e88' : '#46ff8a';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(48, 68, 544, 38);
   drawPixelText(
     ctx,
-    'STAGE 7A: JUNE\'S BASEMENT — PAPIER-MACHE HIDE!',
+    'FINALE 7A: HIDING IN JUNE\'S CELLAR AS A PLASTER STATUE!',
     VIEW_W / 2,
-    52,
+    74,
     1,
     '#ffae34',
     'center',
-    '#05060f'
+    null
   );
   drawPixelText(
     ctx,
-    inDanger ? '!! FREEZE DEAD STILL !!' : 'OUT OF BEAM: MASH ATTACK / MOVE TO BREATHE & SURVIVE!',
+    inDanger ? '!! STOP MOVING — FREEZE DEAD STILL !!' : 'BEAM PASSED! MASH ATTACK / MOVE TO BREATHE!',
     VIEW_W / 2,
-    68,
-    2,
+    89,
+    1,
     inDanger ? '#ff2e88' : '#46ff8a',
     'center',
     '#05060f'
@@ -120,12 +143,19 @@ function drawBasementFreeze(
 
   // Escape progress bar
   ctx.fillStyle = '#14172a';
-  ctx.fillRect(150, 336, 340, 12);
+  ctx.fillRect(140, 334, 360, 14);
+  ctx.strokeStyle = '#46ff8a';
+  ctx.strokeRect(140, 334, 360, 14);
   ctx.fillStyle = '#46ff8a';
-  ctx.fillRect(150, 336, Math.round(340 * (f.escapeProgress / 100)), 12);
-  drawPixelText(ctx, `MOB LEAVING: ${Math.round(f.escapeProgress)}%`, VIEW_W / 2, 338, 1, '#070a12', 'center', null);
+  ctx.fillRect(140, 334, Math.round(360 * (f.escapeProgress / 100)), 14);
+  drawPixelText(ctx, `SURVIVE UNTIL MOB LEAVES: ${Math.round(f.escapeProgress)}%`, VIEW_W / 2, 337, 1, '#070a12', 'center', null);
 }
 
+/**
+ * STAGE 7B — NEIL & PEPE'S STOLEN ART VAN
+ * Crystal-clear cargo van interior looking out the rattling rear doors onto the blazing
+ * Manhattan sunrise bridge/skyline while Neil & Pepe shout from the front cab window!
+ */
 function drawVanEscape(
   ctx: CanvasRenderingContext2D,
   engine: GameEngine,
@@ -137,68 +167,111 @@ function drawVanEscape(
   ctx.save();
   ctx.translate(0, shakeY);
 
-  // Blazing Akira Orange-Crimson Manhattan Sunrise streaking past the back of Neil & Pepe's van!
-  const dawn = ctx.createLinearGradient(0, 44, 0, 220);
+  // 1. Blazing Akira Orange-Crimson 6:00 AM Manhattan Sunrise visible through rear doors & side windows!
+  const dawn = ctx.createLinearGradient(0, 44, 0, 224);
   dawn.addColorStop(0, '#2a1640');
-  dawn.addColorStop(0.45, '#b83c3c');
-  dawn.addColorStop(0.85, '#ff9d3b');
-  dawn.addColorStop(1, '#ffe58f');
+  dawn.addColorStop(0.45, '#c43b4b');
+  dawn.addColorStop(0.8, '#ff9d3b');
+  dawn.addColorStop(1, '#ffe89c');
   ctx.fillStyle = dawn;
   ctx.fillRect(0, 44, VIEW_W, 180);
 
-  // Streaking dawn skyscrapers outside the rear doors
-  const scroll = (engine.tick * 9) % 320;
-  ctx.fillStyle = 'rgba(26, 14, 34, 0.72)';
-  for (let i = -1; i < 6; i++) {
+  // Speeding dawn NYC skyscrapers & bridge arches outside the van!
+  const scroll = (engine.tick * 10) % 330;
+  ctx.fillStyle = 'rgba(26, 14, 34, 0.78)';
+  for (let i = -1; i < 7; i++) {
     const bx = i * 110 - (scroll % 110);
-    ctx.fillRect(bx, 86 + (i % 3) * 18, 72, 134);
+    ctx.fillRect(bx, 82 + (i % 3) * 18, 72, 142);
+    ctx.fillStyle = 'rgba(255, 225, 145, 0.25)';
+    for (let wy = 98 + (i % 3) * 18; wy < 200; wy += 14) {
+      ctx.fillRect(bx + 12, wy, 10, 6);
+      ctx.fillRect(bx + 36, wy, 10, 6);
+    }
+    ctx.fillStyle = 'rgba(26, 14, 34, 0.78)';
   }
 
-  // Interior walls & corrugated floor of Neil & Pepe's cargo van
-  ctx.fillStyle = '#252638';
-  ctx.fillRect(0, 44, 88, VIEW_H - 44); // Front cab divider wall
-  ctx.fillStyle = '#181a28';
-  ctx.fillRect(88, 212, 444, VIEW_H - 212);
-  // Floor ribs
-  ctx.fillStyle = '#262b42';
-  for (let y = 224; y < VIEW_H; y += 16) {
-    ctx.fillRect(88, y, 444, 4);
-  }
+  // 2. Crisp Van Roof, Front Cab Bulkhead (with Neil & Pepe visible through the cab window!), and Ribbed Cargo Floor!
+  // Roof beam
+  ctx.fillStyle = '#1b1e2e';
+  ctx.fillRect(0, 44, VIEW_W, 30);
+  ctx.fillStyle = '#2d334c';
+  ctx.fillRect(0, 72, VIEW_W, 4);
 
-  // Rattling Rear Cargo Doors on the right! (Bash them open!)
-  const doorOffset = f.shattered ? 75 : 0;
-  ctx.fillStyle = '#38415e';
-  ctx.fillRect(528 + doorOffset, 72, 112, 268);
-  ctx.strokeStyle = f.potholeTimer <= 26 ? '#ffae34' : '#ff2e88';
+  // Front Cab Divider Wall on the left with open glass slot showing Neil & Pepe driving!
+  ctx.fillStyle = '#24293d';
+  ctx.fillRect(0, 74, 118, VIEW_H - 74);
+  ctx.strokeStyle = '#3e4869';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(0, 74, 118, VIEW_H - 74);
+  // Cab window
+  ctx.fillStyle = '#0d1424';
+  ctx.fillRect(14, 96, 88, 62);
+  ctx.strokeStyle = '#ffae34';
+  ctx.strokeRect(14, 96, 88, 62);
+  const neilDriver = engine.createEnemyFighter('boss_neil', 0, 0);
+  const pepeDriver = engine.createEnemyFighter('boss_pepe', 0, 0);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(14, 96, 88, 62);
+  ctx.clip();
+  drawFighter(ctx, neilDriver, 42, 178, '#ffae34');
+  drawFighter(ctx, pepeDriver, 80, 178, '#46ff8a');
+  ctx.restore();
+  drawPixelText(ctx, 'NEIL & PEPE', 58, 164, 1, '#ffae34', 'center', '#05060f');
+  drawPixelText(ctx, '"GEORGE SEGAL!"', 58, 178, 1, '#ffe58f', 'center', '#05060f');
+
+  // Corrugated steel van floor
+  ctx.fillStyle = '#181c2b';
+  ctx.fillRect(118, 212, 412, VIEW_H - 212);
+  ctx.fillStyle = '#293048';
+  for (let y = 222; y < VIEW_H; y += 16) {
+    ctx.fillRect(118, y, 412, 4);
+  }
+  ctx.fillStyle = '#3b4466';
+  ctx.fillRect(118, 212, 412, 3);
+
+  // 3. Rattling Double Rear Cargo Doors on the right (TARGET TO BODY-SLAM OPEN!)
+  const doorOffset = f.shattered ? 96 : 0;
+  ctx.fillStyle = '#2d354d';
+  ctx.fillRect(526 + doorOffset, 74, 114, 276);
+  ctx.fillStyle = '#404c6e';
+  ctx.fillRect(530 + doorOffset, 82, 46, 260);
+  ctx.strokeStyle = f.potholeTimer <= 26 ? '#ffe55c' : '#ff2e88';
   ctx.lineWidth = 3;
-  ctx.strokeRect(528 + doorOffset, 72, 34, 268);
+  ctx.strokeRect(526 + doorOffset, 74, 52, 276);
+  // Gleaming lock bar + hit cracks
+  ctx.fillStyle = '#ffae34';
+  ctx.fillRect(532 + doorOffset, 186, 12, 54);
   if (!f.shattered) {
-    drawPixelText(ctx, 'SLAM', 545, 176, 1, '#ffae34', 'center', '#05060f');
-    drawPixelText(ctx, 'DOOR!', 545, 190, 1, '#ff2e88', 'center', '#05060f');
+    const blink = Math.floor(engine.tick / 12) % 2 === 0;
+    drawPixelText(ctx, 'HIT ->', 500, 198, 1, blink ? '#ffe55c' : '#ff2e88', 'right', '#05060f');
+    drawPixelText(ctx, 'DOOR', 552, 200, 1, '#ffffff', 'center', '#05060f');
+    drawPixelText(ctx, 'LATCH!', 552, 214, 1, '#ffae34', 'center', '#05060f');
   }
 
-  // Sliding stolen loot obstacles (TVs & paint buckets)
+  // Sliding stolen 1985 CRT TVs & brass buckets
   for (const obs of f.vanObstacles) {
-    ctx.fillStyle = '#090a12';
-    ctx.fillRect(obs.x - 16, obs.y - 26, 32, 26);
+    ctx.fillStyle = '#090a14';
+    ctx.fillRect(Math.round(obs.x - 18), Math.round(obs.y - 28), 36, 28);
     ctx.fillStyle = obs.kind === 'tv' ? '#4a5572' : '#ffae34';
-    ctx.fillRect(obs.x - 14, obs.y - 24, 28, 22);
+    ctx.fillRect(Math.round(obs.x - 16), Math.round(obs.y - 26), 32, 24);
     if (obs.kind === 'tv') {
       ctx.fillStyle = '#2cf2ff';
-      ctx.fillRect(obs.x - 11, obs.y - 21, 18, 14);
+      ctx.fillRect(Math.round(obs.x - 13), Math.round(obs.y - 23), 20, 15);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(Math.round(obs.x - 11), Math.round(obs.y - 21), 6, 3);
     }
   }
 
-  // Hopping George Segal Plaster Statues!
+  // Hopping George Segal Plaster Player(s)!
   for (const p of players) {
-    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.fillStyle = 'rgba(0,0,0,0.48)';
     ctx.beginPath();
     ctx.ellipse(p.x, p.y + 2, 18, 6, 0, 0, Math.PI * 2);
     ctx.fill();
     drawFighter(ctx, p, p.x, p.y, '#ffae34');
   }
 
-  // Shattering plaster particles!
   for (const pt of engine.particles) {
     ctx.save();
     ctx.globalAlpha = pt.alpha;
@@ -209,27 +282,36 @@ function drawVanEscape(
 
   ctx.restore();
 
-  // Phase 7B HUD
+  // Clear Stage 7B Mission HUD
+  ctx.fillStyle = 'rgba(8, 9, 20, 0.85)';
+  ctx.fillRect(58, 48, 524, 30);
   drawPixelText(
     ctx,
-    'STAGE 7B: NEIL & PEPE\'S VAN — SLAM THE REAR DOORS OPEN!',
+    f.potholeTimer <= 26 && !f.shattered
+      ? 'POTHOLE JOLT!! SLAM RIGHT DOOR FOR 2X DAMAGE!!'
+      : 'FINALE 7B: HOP RIGHT & ATTACK THE REAR VAN DOOR TO ESCAPE!',
     VIEW_W / 2,
-    52,
+    58,
     1,
-    '#ffe58f',
+    f.potholeTimer <= 26 ? '#ff2e88' : '#ffe58f',
     'center',
     '#05060f'
   );
-  if (f.potholeTimer <= 26 && !f.shattered) {
-    drawPixelText(ctx, 'POTHOLE JOLT!! SLAM DOOR FOR 2X DAMAGE!!', VIEW_W / 2, 68, 2, '#ff2e88', 'center', '#05060f');
-  }
+
   ctx.fillStyle = '#181426';
-  ctx.fillRect(150, 336, 340, 12);
+  ctx.fillRect(140, 334, 360, 14);
+  ctx.strokeStyle = '#ff2e88';
+  ctx.strokeRect(140, 334, 360, 14);
   ctx.fillStyle = '#ff2e88';
-  ctx.fillRect(150, 336, Math.round(340 * (f.doorHp / f.doorMaxHp)), 12);
-  drawPixelText(ctx, `REAR DOOR LATCH: ${Math.round(f.doorHp)}%`, VIEW_W / 2, 338, 1, '#ffffff', 'center', '#05060f');
+  ctx.fillRect(140, 334, Math.round(360 * (f.doorHp / f.doorMaxHp)), 14);
+  drawPixelText(ctx, `REAR VAN DOOR LATCH: ${Math.round(f.doorHp)}%`, VIEW_W / 2, 337, 1, '#ffffff', 'center', '#05060f');
 }
 
+/**
+ * STAGE 7C — 25 MADISON AVE 9:00 AM SUNRISE OFFICE
+ * Uses our breathtaking SNES sunrise_office.jpg backdrop, swinging wrought-iron gates,
+ * clear glowing target desk, and Scorsese's sweeping pullback zoom!
+ */
 function drawOffice9AM(
   ctx: CanvasRenderingContext2D,
   engine: GameEngine,
@@ -238,7 +320,6 @@ function drawOffice9AM(
   const f = engine.finale!;
 
   ctx.save();
-  // Scorsese's iconic sweeping pullback zoom when Paul sits back down at his terminal!
   if (f.seated) {
     const cx = 480;
     const cy = 220;
@@ -247,117 +328,96 @@ function drawOffice9AM(
     ctx.translate(-cx, -cy);
   }
 
-  // Golden 9:00 AM Sunrise streaming through Metropolitan Life's monumental glass & iron facade!
-  const sky = ctx.createLinearGradient(0, 0, 0, VIEW_H);
-  sky.addColorStop(0, '#40568a');
-  sky.addColorStop(0.45, '#f2a25c');
-  sky.addColorStop(0.75, '#ffe5a8');
-  sky.addColorStop(1, '#262b38');
-  ctx.fillStyle = sky;
-  ctx.fillRect(-160, -120, VIEW_W + 320, VIEW_H + 240);
-
-  // Metropolitan Life North Building (25 Madison Ave) Art Deco limestone wall & swinging iron gates!
-  ctx.fillStyle = '#d4cbb8';
-  ctx.fillRect(0, 44, 150, 196);
-  ctx.fillStyle = '#222634';
-  drawPixelText(ctx, '25 MADISON AVE', 74, 62, 1, '#222634', 'center', null);
-  // Monumental wrought-iron gates swinging automatically open!
-  const openShift = Math.round(f.gateOpen * 38);
-  ctx.fillStyle = '#141720';
-  for (let gx = 16; gx < 68; gx += 10) {
-    ctx.fillRect(gx - openShift, 92, 4, 148);
-    ctx.fillRect(140 - gx + openShift, 92, 4, 148);
+  // 1. Gorgeous 16-bit SNES 9:00 AM Golden Sunrise MetLife Office Backdrop!
+  const drew = drawCinematicArtwork(ctx, 'sunrise_office', -80, 36, VIEW_W + 160, VIEW_H - 36, engine.tick, {
+    zoom: 1.03,
+    panSpeed: 0.004,
+    verticalBias: 0.45,
+  });
+  if (!drew) {
+    const sky = ctx.createLinearGradient(0, 0, 0, VIEW_H);
+    sky.addColorStop(0, '#40568a');
+    sky.addColorStop(0.5, '#f2a25c');
+    sky.addColorStop(1, '#262b38');
+    ctx.fillStyle = sky;
+    ctx.fillRect(-160, -120, VIEW_W + 320, VIEW_H + 240);
   }
 
-  // Cavernous endless perspective rows of identical 1985 word-processor cubicles!
-  ctx.fillStyle = '#232836';
-  ctx.fillRect(150, 224, 680, 260);
-  ctx.fillStyle = '#171b26';
-  ctx.fillRect(150, 44, 680, 180);
+  // Subtle floor grounding tint so characters & desk pop cleanly
+  const floorTint = ctx.createLinearGradient(0, 224, 0, VIEW_H);
+  floorTint.addColorStop(0, 'rgba(20, 24, 36, 0.25)');
+  floorTint.addColorStop(1, 'rgba(14, 18, 28, 0.72)');
+  ctx.fillStyle = floorTint;
+  ctx.fillRect(-80, 224, VIEW_W + 160, VIEW_H - 224);
 
-  // Volumetric morning sunbeams slanting across the corporate floor!
-  ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
-  for (let b = 0; b < 4; b++) {
-    const beam = ctx.createLinearGradient(110 + b * 140, 44, 210 + b * 140, 340);
-    beam.addColorStop(0, 'rgba(255, 232, 165, 0.28)');
-    beam.addColorStop(1, 'rgba(255, 232, 165, 0)');
-    ctx.fillStyle = beam;
-    ctx.beginPath();
-    ctx.moveTo(100 + b * 140, 44);
-    ctx.lineTo(154 + b * 140, 44);
-    ctx.lineTo(250 + b * 140, 340);
-    ctx.lineTo(175 + b * 140, 340);
-    ctx.closePath();
-    ctx.fill();
-  }
-  ctx.restore();
-
-  // Endless rows of identical corporate desks & green phosphor terminals
-  for (let row = 0; row < 3; row++) {
-    const dy = 112 + row * 48;
-    for (let col = 0; col < 6; col++) {
-      const dx = 186 + col * 92;
-      ctx.fillStyle = '#383f52';
-      ctx.fillRect(dx, dy + 18, 66, 22);
-      ctx.fillStyle = '#1b202b';
-      ctx.fillRect(dx + 14, dy, 34, 20);
-      ctx.fillStyle = '#0c2918';
-      ctx.fillRect(dx + 17, dy + 3, 28, 14);
-      ctx.fillStyle = '#46ff8a';
-      ctx.fillRect(dx + 20, dy + 7, 16, 2);
-    }
+  // Monumental Swinging Wrought-Iron MetLife Gates on left!
+  const openShift = Math.round(f.gateOpen * 48);
+  ctx.fillStyle = '#121520';
+  for (let gx = 12; gx < 68; gx += 12) {
+    ctx.fillRect(gx - openShift, 78, 5, 196);
+    ctx.fillRect(142 - gx + openShift, 78, 5, 196);
   }
 
-  // Paul's Self-Booting Hero Green CRT Word Processor Desk at x = 515!
+  // Highlighted Hero 1985 Green CRT Word-Processor Desk at x = 515!
+  ctx.fillStyle = '#090a14';
+  ctx.fillRect(482, 248, 100, 58);
   ctx.fillStyle = '#454e66';
-  ctx.fillRect(486, 250, 92, 54);
+  ctx.fillRect(486, 252, 92, 50);
   ctx.fillStyle = '#1b212c';
-  ctx.fillRect(508, 206, 56, 44);
+  ctx.fillRect(508, 206, 56, 46);
   ctx.fillStyle = '#072414';
   ctx.fillRect(513, 211, 46, 34);
   const pulse = Math.floor(engine.tick / 12) % 2 === 0;
   drawPixelText(ctx, 'READY>', 517, 218, 1, '#46ff8a', 'left', null);
   if (pulse) drawPixelText(ctx, '09:00', 517, 230, 1, '#46ff8a', 'left', null);
 
-  // Dusty plaster puffs + Exhausted Paul walking straight back to his terminal!
+  if (!f.seated) {
+    const bob = Math.sin(engine.tick * 0.16) * 4;
+    drawPixelText(ctx, 'YOUR DESK!', 536, 174 + bob, 1, '#46ff8a', 'center', '#05060f');
+    drawPixelText(ctx, 'v', 536, 188 + bob, 2, '#ffe58f', 'center', '#05060f');
+  }
+
+  // Dusty plaster puffs + Exhausted Paul walking to his terminal!
   for (const pt of engine.particles) {
     ctx.save();
     ctx.globalAlpha = pt.alpha;
     ctx.fillStyle = pt.color;
-    ctx.beginPath();
-    ctx.arc(pt.x, pt.y - pt.z, pt.size, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.fillRect(pt.x, pt.y - pt.z, pt.size, pt.size);
     ctx.restore();
   }
 
   for (const p of players) {
+    ctx.fillStyle = 'rgba(0,0,0,0.42)';
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y + 2, 18, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
     drawFighter(ctx, p, p.x, p.y, '#ffe58f');
   }
 
   ctx.restore();
 
-  // Interactive 9:00 AM CRT Word Processor Overlay when seated!
   if (!f.seated) {
+    ctx.fillStyle = 'rgba(8, 10, 20, 0.85)';
+    ctx.fillRect(54, 48, 532, 26);
     drawPixelText(
       ctx,
-      'STAGE 7C: 9:00 AM — WALK THROUGH THE GATES TO YOUR WORD PROCESSOR →',
+      'FINALE 7C: 9:00 AM — WALK RIGHT TO YOUR WORD PROCESSOR DESK ->',
       VIEW_W / 2,
-      54,
+      57,
       1,
       '#ffe58f',
       'center',
       '#05060f'
     );
   } else {
-    ctx.fillStyle = 'rgba(4, 18, 10, 0.9)';
-    ctx.fillRect(72, 62, 496, 118);
+    ctx.fillStyle = 'rgba(4, 18, 10, 0.92)';
+    ctx.fillRect(72, 58, 496, 122);
     ctx.strokeStyle = '#46ff8a';
     ctx.lineWidth = 2;
-    ctx.strokeRect(72, 62, 496, 118);
-    drawPixelText(ctx, '9:00 AM WORD PROCESSOR — MASH BUTTONS TO TYPE!', 320, 74, 1, '#ffae34', 'center', null);
+    ctx.strokeRect(72, 58, 496, 122);
+    drawPixelText(ctx, '9:00 AM WORD PROCESSOR — MASH BUTTONS TO TYPE!', 320, 70, 1, '#ffae34', 'center', null);
     const typed = OFFICE_AUDIT_TYPE_STRING.slice(0, f.typedChars);
-    drawWrappedPixelText(ctx, '> ' + typed + (engine.tick % 12 < 6 ? '_' : ''), 88, 96, 464, 1, '#46ff8a', 13);
+    drawWrappedPixelText(ctx, '> ' + typed + (engine.tick % 12 < 6 ? '_' : ''), 88, 92, 464, 1, '#46ff8a', 13);
     drawPixelText(
       ctx,
       `EGO RANK: ${getEgoLabel(engine.egoMultiplier)} (${engine.egoMultiplier.toFixed(1)}X)`,

@@ -41,7 +41,7 @@ export class AkiraLightingPipeline {
     cameraX: number,
     tick: number
   ): void {
-    const wetness = stage.theme === 'club_berlin' ? 0.24 : Math.max(0.22, stage.rainIntensity * 0.42);
+    const wetness = stage.theme === 'club_berlin' ? 0.34 : Math.max(0.32, stage.rainIntensity * 0.56);
 
     ctx.save();
     // Clip strictly to the street floor plane
@@ -49,25 +49,25 @@ export class AkiraLightingPipeline {
     ctx.rect(0, WALK_MIN_Y - 10, VIEW_W, VIEW_H - WALK_MIN_Y + 10);
     ctx.clip();
 
-    // Wavy neon light pools reflected into wet cobblestones!
+    // Richer Akira Neo-Tokyo wet-asphalt neon reflections!
     ctx.globalCompositeOperation = 'lighter';
     for (const l of lights) {
       const reflY = WALK_MIN_Y + Math.max(6, (WALK_MIN_Y - l.y) * 0.52);
       const wave = Math.sin(tick * 0.08 + l.x * 0.05) * 4;
-      const g = ctx.createRadialGradient(l.x + wave, reflY, 2, l.x, reflY, l.radius * 0.72);
-      g.addColorStop(0, hexWithAlpha(l.color, wetness * l.intensity * 0.7));
-      g.addColorStop(0.55, hexWithAlpha(l.color, wetness * l.intensity * 0.24));
+      const g = ctx.createRadialGradient(l.x + wave, reflY, 2, l.x, reflY, l.radius * 0.84);
+      g.addColorStop(0, hexWithAlpha(l.color, wetness * l.intensity * 0.92));
+      g.addColorStop(0.55, hexWithAlpha(l.color, wetness * l.intensity * 0.36));
       g.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.ellipse(l.x + wave, reflY, l.radius * 0.52, l.radius * 0.26, 0, 0, Math.PI * 2);
+      ctx.ellipse(l.x + wave, reflY, l.radius * 0.58, l.radius * 0.3, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Horizontal wet-puddle shimmer streaks (pure Akira Neo-Tokyo rain cinema!)
-      ctx.fillStyle = hexWithAlpha(l.color, wetness * l.intensity * 0.35);
-      for (let s = 0; s < 4; s++) {
-        const sy = reflY - 12 + s * 9;
-        const sw = 28 - s * 4 + Math.sin(tick * 0.14 + s * 2 + l.x) * 8;
+      // Horizontal wet-puddle shimmer streaks
+      ctx.fillStyle = hexWithAlpha(l.color, wetness * l.intensity * 0.5);
+      for (let s = 0; s < 5; s++) {
+        const sy = reflY - 14 + s * 8;
+        const sw = 32 - s * 4 + Math.sin(tick * 0.14 + s * 2 + l.x) * 9;
         ctx.fillRect(l.x - sw * 0.5 + Math.sin(tick * 0.1 + s) * 3, sy, sw, 2);
       }
     }
@@ -173,37 +173,38 @@ export class AkiraLightingPipeline {
     for (const l of lights) {
       if (l.cone) {
         const cg = ctx.createLinearGradient(l.x, l.y, l.x, l.y + l.cone.height);
-        cg.addColorStop(0, hexWithAlpha(l.color, 0.22 * l.intensity));
-        cg.addColorStop(0.7, hexWithAlpha(l.color, 0.06 * l.intensity));
+        cg.addColorStop(0, hexWithAlpha(l.color, 0.34 * l.intensity));
+        cg.addColorStop(0.7, hexWithAlpha(l.color, 0.11 * l.intensity));
         cg.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.fillStyle = cg;
         ctx.beginPath();
-        ctx.moveTo(l.x - 8, l.y);
-        ctx.lineTo(l.x + 8, l.y);
-        ctx.lineTo(l.x + l.cone.spreadX * 0.85, l.y + l.cone.height);
-        ctx.lineTo(l.x - l.cone.spreadX * 0.85, l.y + l.cone.height);
+        ctx.moveTo(l.x - 10, l.y);
+        ctx.lineTo(l.x + 10, l.y);
+        ctx.lineTo(l.x + l.cone.spreadX * 0.92, l.y + l.cone.height);
+        ctx.lineTo(l.x - l.cone.spreadX * 0.92, l.y + l.cone.height);
         ctx.closePath();
         ctx.fill();
       }
 
-      // Soft radial halation glow
-      const halo = ctx.createRadialGradient(l.x, l.y, 1, l.x, l.y, l.radius * 0.52);
-      halo.addColorStop(0, hexWithAlpha(l.color, 0.26 * l.intensity));
+      // Richer Akira radial halation glow
+      const halo = ctx.createRadialGradient(l.x, l.y, 1, l.x, l.y, l.radius * 0.68);
+      halo.addColorStop(0, hexWithAlpha(l.color, 0.38 * l.intensity));
+      halo.addColorStop(0.55, hexWithAlpha(l.color, 0.12 * l.intensity));
       halo.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = halo;
       ctx.beginPath();
-      ctx.arc(l.x, l.y, l.radius * 0.52, 0, Math.PI * 2);
+      ctx.arc(l.x, l.y, l.radius * 0.68, 0, Math.PI * 2);
       ctx.fill();
 
-      // Anamorphic horizontal streak (classic 1988 Akira cinematography!)
+      // Intense Anamorphic horizontal streak (classic 1988 Akira cinematography!)
       if (l.anamorphic) {
-        const streakW = l.radius * 0.95;
+        const streakW = l.radius * 1.25;
         const sg = ctx.createLinearGradient(l.x - streakW, l.y, l.x + streakW, l.y);
         sg.addColorStop(0, 'rgba(0,0,0,0)');
-        sg.addColorStop(0.5, hexWithAlpha(l.color, 0.34 * l.intensity));
+        sg.addColorStop(0.5, hexWithAlpha(l.color, 0.48 * l.intensity));
         sg.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.fillStyle = sg;
-        ctx.fillRect(l.x - streakW, l.y - 1.5, streakW * 2, 3);
+        ctx.fillRect(l.x - streakW, l.y - 2, streakW * 2, 4);
       }
     }
 

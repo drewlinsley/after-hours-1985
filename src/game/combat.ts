@@ -10,11 +10,16 @@ import {
   BTN_UP,
   COMBO_WINDOW_FRAMES,
   DOUBLE_TAP_WINDOW,
+  getComboHeatDamageMult,
+  getComboHeatLevel,
+  getComboHeatSpeedMult,
   GRAVITY,
   HITSTOP_HEAVY,
   HITSTOP_LIGHT,
   INVULN_GETUP_FRAMES,
   JUMP_VEL,
+  VIEW_H,
+  VIEW_W,
   WALK_MAX_Y,
   WALK_MIN_Y,
   Z_HIT_TOLERANCE,
@@ -289,14 +294,35 @@ export function applyPlayerInput(ctx: CombatContext, f: Fighter, input: InputSta
     return;
   }
 
-  // Allow combo input buffering while attacking
+  // Track Street Fighter quarter-circle motion buffer (Down -> Forward -> Attack = HADOUKEN!)
+  if ((f.motionDownTimer ?? 0) > 0) f.motionDownTimer!--;
+  if ((f.motionFwdTimer ?? 0) > 0) f.motionFwdTimer!--;
+  if (mask & BTN_DOWN) {
+    f.motionDownTimer = 16;
+  }
+  if (moveX !== 0 && (f.motionDownTimer ?? 0) > 0) {
+    f.facing = moveX > 0 ? 1 : -1;
+    f.motionFwdTimer = 14;
+  }
+
+  // Allow combo input buffering AND instant direction pivoting mid-combo!
   if (isAttackState(f.state)) {
+    if (moveX !== 0 && (f.state === 'attack1' || f.state === 'attack2' || f.state === 'attack3')) {
+      f.bufferedTurnDir = moveX > 0 ? 1 : -1;
+      // Even during the late recovery frames of the punch, let the player pivot immediately!
+      if (f.stateTimer <= 5) {
+        f.facing = f.bufferedTurnDir;
+      }
+    }
     if (pressed & BTN_ATTACK && (f.state === 'attack1' || f.state === 'attack2' || f.state === 'attack3')) {
       f.attackBuffered = true;
+      if (moveX !== 0) {
+        f.bufferedTurnDir = moveX > 0 ? 1 : -1;
+      }
     }
-    // Allow special cancel out of light punches for super snappy arcade feel!
-    if (pressed & BTN_SPECIAL && f.state !== 'special') {
-      tryPanicSpecial(ctx, f);
+    // Allow Street Fighter Power Move / Panic Special cancel right out of punches!
+    if (pressed & BTN_SPECIAL && f.state !== 'special' && f.state !== 'hadouken' && f.state !== 'shoryuken' && f.state !== 'tatsumaki') {
+      tryPowerMoveOrSpecial(ctx, f, moveX, moveY);
     }
     return;
   }
@@ -333,9 +359,10 @@ export function applyPlayerInput(ctx: CombatContext, f: Fighter, input: InputSta
     return;
   }
 
-  // Panic Special (Special button OR classic Attack + Jump together!)
+  // Street Fighter / MK Power Moves & Panic Special!
+  // ↑ + SPECIAL = SHORYUKEN! | ↓ + SPECIAL = HURRICANE KICK! | ←/→ + SPECIAL = HADOUKEN! | Neutral SPECIAL = PANIC BLAST!
   if ((pressed & BTN_SPECIAL) || ((pressed & BTN_ATTACK) && (pressed & BTN_JUMP))) {
-    if (tryPanicSpecial(ctx, f)) return;
+    if (tryPowerMoveOrSpecial(ctx, f, moveX, moveY)) return;
   }
 
   // Jump
@@ -350,8 +377,17 @@ export function applyPlayerInput(ctx: CombatContext, f: Fighter, input: InputSta
     return;
   }
 
-  // Attack / Pickup / Throw
+  // Attack / Pickup / Throw / Quarter-Circle Hadouken!
   if (pressed & BTN_ATTACK) {
+    if (moveX !== 0) {
+      f.facing = moveX > 0 ? 1 : -1;
+    }
+    // Classic Street Fighter Quarter-Circle ↓ ↘ → + PUNCH = KAFKA HADOUKEN!!
+    if (!f.heldPropId && (f.motionFwdTimer ?? 0) > 0 && (f.panic >= 20 || f.hp > 18)) {
+      f.motionFwdTimer = 0;
+      f.motionDownTimer = 0;
+      if (triggerHadouken(ctx, f)) return;
+    }
     if (f.heldPropId) {
       triggerThrowProp(ctx, f);
       return;
@@ -392,10 +428,11 @@ export function applyPlayerInput(ctx: CombatContext, f: Fighter, input: InputSta
     return;
   }
 
-  // Ground locomotion
+  // Ground locomotion (boosted when HEATED UP on big combos!)
   const dashHeld = (mask & BTN_DASH) !== 0;
   const isRunning = (f.state === 'run' || dashHeld) && moveX !== 0;
-  const buffMult = f.speedBuffTimer > 0 ? 1.24 : 1.0;
+  const heatLvl = getComboHeatLevel(ctx.comboHits);
+  const buffMult = (f.speedBuffTimer > 0 ? 1.24 : 1.0) * getComboHeatSpeedMult(heatLvl);
   const spd = f.speed * buffMult * (isRunning ? 1.62 : 1.0);
 
   if (moveX !== 0 || moveY !== 0) {
@@ -403,8 +440,8 @@ export function applyPlayerInput(ctx: CombatContext, f: Fighter, input: InputSta
     f.vx = moveX * spd;
     f.vy = moveY * f.speed * buffMult * 0.64;
     f.state = isRunning ? 'run' : 'walk';
-    if (isRunning) {
-      f.speedTrailTimer = 6;
+    if (isRunning || heatLvl >= 2) {
+      f.speedTrailTimer = Math.max(f.speedTrailTimer, 6);
     }
   } else {
     f.vx = 0;
@@ -414,6 +451,10 @@ export function applyPlayerInput(ctx: CombatContext, f: Fighter, input: InputSta
 }
 
 export function startComboAttack(ctx: CombatContext, f: Fighter, step: number): void {
+  if (f.bufferedTurnDir) {
+    f.facing = f.bufferedTurnDir;
+    f.bufferedTurnDir = 0;
+  }
   const clamped = Math.max(1, Math.min(4, step));
   const stateName = `attack${clamped}` as 'attack1' | 'attack2' | 'attack3' | 'attack4';
   f.comboStep = clamped;
@@ -424,7 +465,133 @@ export function startComboAttack(ctx: CombatContext, f: Fighter, step: number): 
   f.hitIds.clear();
   f.vx = f.facing * (clamped === 4 ? 2.4 : 0.9);
   f.vy = 0;
+  if (getComboHeatLevel(ctx.comboHits) >= 2) {
+    f.speedTrailTimer = Math.max(f.speedTrailTimer, 10);
+  }
   ctx.events.push({ type: 'sfx', sfx: clamped === 4 ? 'whoosh_heavy' : 'whoosh' });
+}
+
+export function tryPowerMoveOrSpecial(ctx: CombatContext, f: Fighter, moveX: number, moveY: number): boolean {
+  if (moveX !== 0) f.facing = moveX > 0 ? 1 : -1;
+  if (moveY < 0) {
+    return triggerShoryuken(ctx, f);
+  }
+  if (moveY > 0) {
+    return triggerTatsumaki(ctx, f);
+  }
+  if (moveX !== 0) {
+    return triggerHadouken(ctx, f);
+  }
+  return tryPanicSpecial(ctx, f);
+}
+
+export function triggerHadouken(ctx: CombatContext, f: Fighter): boolean {
+  const cost = 22;
+  if (f.panic >= cost) {
+    f.panic -= cost;
+  } else if (f.hp > 14) {
+    f.hp = Math.max(1, f.hp - 6);
+  } else {
+    return false;
+  }
+  const heatMult = getComboHeatDamageMult(getComboHeatLevel(ctx.comboHits));
+  f.state = 'hadouken';
+  f.stateTimer = ATTACK_DATA.hadouken.duration;
+  f.hitIds.clear();
+  f.vx = -f.facing * 1.2;
+  f.vy = 0;
+  f.speedTrailTimer = 14;
+  ctx.screenShake = Math.max(ctx.screenShake, 5);
+  ctx.events.push({ type: 'sfx', sfx: 'special_blast' });
+
+  // Launch blazing neon Kafka Fireball across the entire lane!
+  ctx.props.push({
+    id: ctx.nextId(),
+    kind: 'hadouken_orb',
+    x: f.x + f.facing * 26,
+    y: f.y,
+    z: f.z + 30,
+    vx: f.facing * 10.6,
+    vy: 0,
+    vz: 0,
+    hp: 1,
+    breakable: false,
+    pickupable: false,
+    consumable: false,
+    thrown: true,
+    ownerTeam: f.team,
+    piercing: true,
+    damage: Math.round(f.atk * 1.95 * heatMult),
+    rot: 0,
+    hitIds: new Set([f.id]),
+    lifeTimer: 72,
+  });
+
+  spawnSpeechBubble(
+    ctx,
+    f.x,
+    f.y - 74,
+    f.archetype === 'paul' ? 'KAFKA HADOUKEN!!' : 'NEON BLAST!!',
+    '#2cf2ff',
+    64
+  );
+  return true;
+}
+
+export function triggerShoryuken(ctx: CombatContext, f: Fighter): boolean {
+  const cost = 28;
+  if (f.panic >= cost) {
+    f.panic -= cost;
+  } else if (f.hp > 16) {
+    f.hp = Math.max(1, f.hp - 7);
+  } else {
+    return false;
+  }
+  f.state = 'shoryuken';
+  f.stateTimer = ATTACK_DATA.shoryuken.duration;
+  f.invulnTimer = Math.max(f.invulnTimer, 22);
+  f.hitIds.clear();
+  f.vx = f.facing * 4.4;
+  f.vy = 0;
+  f.vz = 9.8;
+  f.speedTrailTimer = 24;
+  ctx.screenShake = Math.max(ctx.screenShake, 6);
+  ctx.events.push({ type: 'sfx', sfx: 'whoosh_heavy' });
+  ctx.events.push({ type: 'sfx', sfx: 'special_blast' });
+
+  spawnSpeechBubble(
+    ctx,
+    f.x,
+    f.y - 78,
+    f.archetype === 'paul' ? 'YUPPIE SHORYUKEN!!' : 'RISING DRAGON!!',
+    '#ffae34',
+    68
+  );
+  return true;
+}
+
+export function triggerTatsumaki(ctx: CombatContext, f: Fighter): boolean {
+  const cost = 25;
+  if (f.panic >= cost) {
+    f.panic -= cost;
+  } else if (f.hp > 15) {
+    f.hp = Math.max(1, f.hp - 6);
+  } else {
+    return false;
+  }
+  f.state = 'tatsumaki';
+  f.stateTimer = ATTACK_DATA.tatsumaki.duration;
+  f.invulnTimer = Math.max(f.invulnTimer, 18);
+  f.hitIds.clear();
+  f.vx = f.facing * 6.8;
+  f.vy = 0;
+  f.vz = 3.2;
+  f.speedTrailTimer = 26;
+  ctx.screenShake = Math.max(ctx.screenShake, 5);
+  ctx.events.push({ type: 'sfx', sfx: 'whoosh_heavy' });
+
+  spawnSpeechBubble(ctx, f.x, f.y - 76, 'MIDNIGHT HURRICANE!!', '#ff2e88', 66);
+  return true;
 }
 
 export function tryPanicSpecial(ctx: CombatContext, f: Fighter): boolean {
@@ -510,12 +677,31 @@ export function applyDamage(
   if (defender.team === 'player') {
     defender.panic = Math.min(defender.maxPanic, defender.panic + 14);
   }
-  if (attacker && attacker.team === 'player') {
+  if (attacker && attacker.team === 'player' && defender.team === 'enemy') {
     attacker.panic = Math.min(attacker.maxPanic, attacker.panic + 8);
+    const prevHeat = getComboHeatLevel(ctx.comboHits);
     ctx.comboHits++;
-    ctx.comboDecayTimer = 115;
-    if (ctx.comboHits === 4 || ctx.comboHits === 8 || ctx.comboHits === 12) {
+    ctx.comboDecayTimer = 128;
+    const newHeat = getComboHeatLevel(ctx.comboHits);
+    if (newHeat > prevHeat) {
       ctx.events.push({ type: 'sfx', sfx: 'combo_tier' });
+      const heatBarks = ['', 'HEATING UP!! +20% DMG', 'RED HOT!! +42% DMG!!', 'SOHO INFERNO!! MAX POWER!!'];
+      const heatCols = ['#ffffff', '#ffae34', '#ff2e88', '#2cf2ff'];
+      spawnSpeechBubble(ctx, attacker.x, attacker.y - 82, heatBarks[newHeat], heatCols[newHeat], 80);
+      ctx.particles.push({
+        x: attacker.x,
+        y: attacker.y,
+        z: 30,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        size: 10,
+        color: heatCols[newHeat],
+        alpha: 1,
+        life: 18,
+        maxLife: 18,
+        kind: 'ring',
+      });
     }
     const comboBonus = ctx.comboHits >= 4 ? ctx.comboHits * 25 : 0;
     addScore(ctx, (knockdown ? 200 : 80) + comboBonus);
@@ -819,31 +1005,53 @@ export function stepCombatAndPhysics(ctx: CombatContext): void {
     }
 
     if (p.thrown) {
+      const isHadouken = p.kind === 'hadouken_orb';
       p.x += p.vx;
       p.y += p.vy;
-      p.z += p.vz;
-      p.vz -= GRAVITY * 0.45;
-      p.rot += p.vx * 0.09;
+      if (!isHadouken) {
+        p.z += p.vz;
+        p.vz -= GRAVITY * 0.45;
+        p.rot += p.vx * 0.09;
+      } else {
+        // Blazing Akira energy trail behind the Hadouken orb!
+        ctx.lightTrails.push({
+          x: p.x,
+          y: p.y,
+          z: p.z,
+          color: '#2cf2ff',
+          width: 14,
+          alpha: 0.9,
+          life: 12,
+          maxLife: 12,
+        });
+      }
 
-      // Hit enemies or players
+      // Hit enemies (AND selfishly blast co-op partners on Hadouken orbs!!)
       for (const f of ctx.fighters) {
-        if (f.state === 'ko' || f.team === p.ownerTeam || p.hitIds.has(f.id)) continue;
-        if (Math.abs(f.x - p.x) < 28 && Math.abs(f.y - p.y) < Z_HIT_TOLERANCE && Math.abs(f.z + 28 - p.z) < 42) {
+        const isFriendlyFire = isHadouken && p.ownerTeam === 'player' && f.team === 'player' && !p.hitIds.has(f.id);
+        if (f.state === 'ko' || p.hitIds.has(f.id)) continue;
+        if (f.team === p.ownerTeam && !isFriendlyFire) continue;
+
+        if (Math.abs(f.x - p.x) < 30 && Math.abs(f.y - p.y) < Z_HIT_TOLERANCE + (isHadouken ? 8 : 0) && Math.abs(f.z + 28 - p.z) < 44) {
           p.hitIds.add(f.id);
           const isClipper = p.kind === 'clippers';
           const isPlaster = p.kind === 'plaster_bagel' || p.kind === 'scream_sculpture';
+          const dmg = isFriendlyFire ? Math.max(4, Math.round((p.damage || 22) * 0.35)) : (p.damage || 22);
           applyDamage(
             ctx,
             null,
             f,
-            p.damage || 22,
-            Math.sign(p.vx) * 7.2,
-            5.6,
+            dmg,
+            Math.sign(p.vx) * (isFriendlyFire ? 5.2 : 7.2),
+            isFriendlyFire ? 4.0 : 5.6,
             true,
             5,
-            isPlaster ? 'plaster_shatter' : 'hit_heavy',
+            isHadouken ? 'special_blast' : isPlaster ? 'plaster_shatter' : 'hit_heavy',
             isClipper
           );
+          if (isFriendlyFire) {
+            spawnSpeechBubble(ctx, f.x, f.y - 76, 'HEY!! WATCH THE FIREBALL!!', '#ff2e88', 75);
+          }
           if (isPlaster) {
             spawnPlasterShatter(ctx, p.x, p.y, p.z, 18);
           }
@@ -925,8 +1133,62 @@ export function stepCombatAndPhysics(ctx: CombatContext): void {
   }
   ctx.lightTrails = ctx.lightTrails.filter((tr) => tr.life > 0);
 
-  for (const b of ctx.bubbles) b.timer--;
+  // Bouncing Anxiety / Stress Bubbles mechanic!!
+  // When players are hurt (<= 60% HP), speech bubbles refuse to disappear and bounce around the screen as neurotic stress!
+  // Healing back above 72% HP pops ALL bouncing stress bubbles into emerald relief sparkles!
+  const livingPlayers = ctx.fighters.filter((f) => f.team === 'player' && f.state !== 'ko');
+  const minHpRatio =
+    livingPlayers.length > 0
+      ? Math.min(...livingPlayers.map((p) => p.hp / Math.max(1, p.maxHp)))
+      : 1;
+  const stressed = minHpRatio <= 0.6;
+  const healthyRelief = minHpRatio > 0.72;
+  let bouncingCount = ctx.bubbles.filter((b) => b.stressBouncing).length;
+  let poppedStress = false;
+
+  for (const b of ctx.bubbles) {
+    if (b.stressBouncing) {
+      if (healthyRelief) {
+        b.timer = 0;
+        poppedStress = true;
+        spawnHitSparks(ctx, ctx.lockMinX + b.x, Math.max(WALK_MIN_Y, Math.min(WALK_MAX_Y, b.y)), 18, false, '#46ff8a');
+      } else {
+        b.x += b.vx ?? 1.8;
+        b.y += b.vy ?? 1.3;
+        if (b.x < 78) {
+          b.x = 78;
+          b.vx = Math.abs(b.vx ?? 1.8);
+        } else if (b.x > VIEW_W - 78) {
+          b.x = VIEW_W - 78;
+          b.vx = -Math.abs(b.vx ?? 1.8);
+        }
+        if (b.y < 74) {
+          b.y = 74;
+          b.vy = Math.abs(b.vy ?? 1.3);
+        } else if (b.y > VIEW_H - 22) {
+          b.y = VIEW_H - 22;
+          b.vy = -Math.abs(b.vy ?? 1.3);
+        }
+      }
+      continue;
+    }
+
+    b.timer--;
+    if (b.timer <= 1 && stressed && bouncingCount < 5) {
+      b.stressBouncing = true;
+      b.timer = 9999;
+      b.x = Math.max(84, Math.min(VIEW_W - 84, b.x - ctx.lockMinX));
+      b.y = Math.max(80, Math.min(VIEW_H - 40, b.y));
+      b.vx = (bouncingCount % 2 === 0 ? 1 : -1) * (1.5 + (bouncingCount % 3) * 0.45);
+      b.vy = (bouncingCount % 3 === 0 ? -1 : 1) * (1.1 + (bouncingCount % 2) * 0.4);
+      bouncingCount++;
+    }
+  }
   ctx.bubbles = ctx.bubbles.filter((b) => b.timer > 0);
+  if (poppedStress && livingPlayers[0]) {
+    ctx.events.push({ type: 'sfx', sfx: 'heal' });
+    spawnSpeechBubble(ctx, livingPlayers[0].x, livingPlayers[0].y - 76, 'PHEW! DEEP BREATH!', '#46ff8a', 60);
+  }
 
   for (const d of ctx.damageNumbers) {
     d.y += d.vy;
@@ -940,37 +1202,65 @@ function evaluateMeleeHitbox(
   attacker: Fighter,
   data: (typeof ATTACK_DATA)[keyof typeof ATTACK_DATA]
 ): void {
-  const isRadial = attacker.state === 'special';
+  const isRadial = attacker.state === 'special' || attacker.state === 'tatsumaki';
+  const isPowerMove =
+    attacker.state === 'special' ||
+    attacker.state === 'hadouken' ||
+    attacker.state === 'shoryuken' ||
+    attacker.state === 'tatsumaki';
   const hitCenterX = isRadial ? attacker.x : attacker.x + attacker.facing * (data.reach * 0.55);
   const halfW = isRadial ? data.reach : data.reach * 0.6;
+  const heatMult = attacker.team === 'player' ? getComboHeatDamageMult(getComboHeatLevel(ctx.comboHits)) : 1.0;
 
-  // Hit opposing fighters
+  // Hit opposing fighters — AND selfishly hurt co-op partners when unleashing Power Moves / Specials!!
   for (const defender of ctx.fighters) {
-    if (defender.id === attacker.id || defender.team === attacker.team) continue;
+    if (defender.id === attacker.id) continue;
+    const isSelfishFriendlyFire =
+      isPowerMove && attacker.team === 'player' && defender.team === 'player';
+    if (defender.team === attacker.team && !isSelfishFriendlyFire) continue;
     if (defender.state === 'ko' || attacker.hitIds.has(defender.id)) continue;
 
     const dx = Math.abs(defender.x - hitCenterX);
     const dy = Math.abs(defender.y - attacker.y);
     const dz = Math.abs(defender.z - attacker.z);
 
-    if (dx <= halfW + 14 && dy <= data.yTol && dz <= 46) {
+    if (dx <= halfW + 14 && dy <= data.yTol && dz <= 52) {
       attacker.hitIds.add(defender.id);
       const dir = defender.x >= attacker.x ? 1 : -1;
       const isClipper =
         attacker.archetype === 'clipper_punk' || attacker.archetype === 'boss_mohawk_queen';
+      const baseDmg = Math.round(attacker.atk * data.damageMult * heatMult);
+      const finalDmg = isSelfishFriendlyFire ? Math.max(4, Math.round(baseDmg * 0.42)) : baseDmg;
       applyDamage(
         ctx,
         attacker,
         defender,
-        Math.round(attacker.atk * data.damageMult),
-        dir * data.knockbackX,
-        data.knockupZ,
+        finalDmg,
+        dir * (isSelfishFriendlyFire ? data.knockbackX * 0.7 : data.knockbackX),
+        isSelfishFriendlyFire ? Math.min(5.5, data.knockupZ) : data.knockupZ,
         data.knockdown,
         data.hitstop,
         data.sfx,
         isClipper
       );
-      if (attacker.team === 'player') {
+      if (isSelfishFriendlyFire) {
+        spawnSpeechBubble(
+          ctx,
+          attacker.x,
+          attacker.y - 84,
+          'EVERY MAN FOR HIMSELF!!',
+          '#ffae34',
+          72
+        );
+        spawnSpeechBubble(
+          ctx,
+          defender.x,
+          defender.y - 72,
+          'HEY!! WATCH IT, PAUL!!',
+          '#ff2e88',
+          72
+        );
+      } else if (attacker.team === 'player') {
         attacker.panic = Math.min(attacker.maxPanic, attacker.panic + data.panicGain);
       }
     }

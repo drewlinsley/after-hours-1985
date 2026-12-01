@@ -953,6 +953,19 @@ export class GameEngine {
       this.crazyAggro += opt.crazyBoost;
       this.score += Math.round(opt.points * this.egoMultiplier);
       this.egoAuditLog.push(opt.auditLine);
+
+      // Clear tangible stakes for every tier!
+      const activePlayers = this.fighters.filter((f) => f.team === 'player');
+      if (opt.tier === 'safe') {
+        for (const p of activePlayers) p.hp = Math.min(p.maxHp, p.hp + 15);
+      } else if (opt.tier === 'spicy') {
+        this.walletCents += 35;
+        for (const p of activePlayers) p.panic = Math.min(p.maxPanic, p.panic + 35);
+      } else if (opt.tier === 'unhinged') {
+        this.walletCents += 75;
+        for (const p of activePlayers) p.panic = p.maxPanic;
+      }
+
       this.pendingEvents.push({
         type: 'sfx',
         sfx: opt.tier === 'unhinged' ? 'ego_unhinged' : opt.tier === 'spicy' ? 'ego_spicy' : 'pickup',
@@ -1048,10 +1061,14 @@ export class GameEngine {
     stepCombatAndPhysics(combatCtx);
     stepHazards(combatCtx);
 
-    // Sync mutated primitives back from combatCtx
+    // Sync mutated arrays & primitives back from combatCtx
     this.fighters = combatCtx.fighters;
     this.props = combatCtx.props;
     this.hazards = combatCtx.hazards;
+    this.particles = combatCtx.particles;
+    this.lightTrails = combatCtx.lightTrails;
+    this.bubbles = combatCtx.bubbles;
+    this.damageNumbers = combatCtx.damageNumbers;
     this.walletCents = combatCtx.walletCents;
     this.score = combatCtx.score;
     this.hitStop = combatCtx.hitStop;

@@ -1,4 +1,9 @@
-import { VIEW_H, VIEW_W } from '../game/constants';
+import {
+  getComboHeatLabel,
+  getComboHeatLevel,
+  VIEW_H,
+  VIEW_W,
+} from '../game/constants';
 import { getEgoLabel } from '../game/egoChoices';
 import type { GameEngine } from '../game/engine';
 import { PLAYABLE_HEROES } from '../game/story';
@@ -52,9 +57,9 @@ export function drawArcadeHUD(ctx: CanvasRenderingContext2D, engine: GameEngine)
     ctx.strokeStyle = '#ff2e88';
     ctx.lineWidth = 2;
     ctx.strokeRect(42, 76, 556, 62);
-    drawPixelText(ctx, `${engine.currentStage.clock}  ·  ${engine.currentStage.title}`, VIEW_W / 2, 86, 2, '#ffae34', 'center', '#05060f');
-    drawPixelText(ctx, engine.currentStage.objective, VIEW_W / 2, 110, 1, '#46ff8a', 'center', '#05060f');
-    drawPixelText(ctx, 'MOVE: WASD/STICK · PUNCH/PICKUP: J/Z/ATK · JUMP: K/X/JMP · PANIC: L/C', VIEW_W / 2, 124, 1, '#98a8d4', 'center', null);
+    drawPixelText(ctx, `${engine.currentStage.clock}  ·  ${engine.currentStage.title}`, VIEW_W / 2, 84, 2, '#ffae34', 'center', '#05060f');
+    drawPixelText(ctx, engine.currentStage.objective, VIEW_W / 2, 108, 1, '#46ff8a', 'center', '#05060f');
+    drawPixelText(ctx, 'POWER MOVES: FWD+L HADOUKEN · UP+L SHORYUKEN · DOWN+L HURRICANE (HITS CO-OP!)', VIEW_W / 2, 123, 1, '#2cf2ff', 'center', null);
     ctx.restore();
   }
 
@@ -162,23 +167,38 @@ export function drawArcadeHUD(ctx: CanvasRenderingContext2D, engine: GameEngine)
     ctx.restore();
   }
 
-  // Snappy Arcade Combo Hit Counter!
+  // Snappy Arcade Combo Hit Counter + Live HEAT-UP Power Gauge!
   if (engine.mode === 'PLAYING' && engine.comboHits >= 2 && engine.comboDecayTimer > 0) {
-    const comboCol = engine.comboHits >= 8 ? '#ff2e88' : engine.comboHits >= 4 ? '#ffae34' : '#2cf2ff';
-    const popScale = engine.comboDecayTimer > 105 ? 3 : 2;
+    const heatLvl = getComboHeatLevel(engine.comboHits);
+    const comboCol = heatLvl === 3 ? '#2cf2ff' : heatLvl === 2 ? '#ff2e88' : heatLvl === 1 ? '#ffae34' : '#ffffff';
+    const popScale = engine.comboDecayTimer > 112 ? 3 : 2;
     drawPixelText(ctx, `${engine.comboHits} HITS!`, 18, 66, popScale, comboCol, 'left', '#05060f');
-    if (engine.comboHits >= 5) {
-      drawPixelText(
-        ctx,
-        engine.comboHits >= 10 ? 'KAFKA UNSTOPPABLE!!' : 'SOHO FURY!',
-        18,
-        68 + popScale * 8,
-        1,
-        '#ffffff',
-        'left',
-        '#05060f'
-      );
+    if (heatLvl > 0) {
+      const heatLabel = getComboHeatLabel(heatLvl);
+      const hy = 68 + popScale * 8;
+      ctx.fillStyle = 'rgba(8, 10, 22, 0.84)';
+      ctx.fillRect(16, hy - 2, 184, 14);
+      ctx.strokeStyle = comboCol;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(16, hy - 2, 184, 14);
+      drawPixelText(ctx, heatLabel, 22, hy + 2, 1, comboCol, 'left', '#05060f');
     }
+  }
+
+  // Subtle Persistent Power-Move Hint Pill at bottom-left (when no boss bar covers it)
+  if (engine.mode === 'PLAYING' && bosses.length === 0 && !softee) {
+    ctx.fillStyle = 'rgba(6, 8, 18, 0.76)';
+    ctx.fillRect(8, VIEW_H - 17, 396, 13);
+    drawPixelText(
+      ctx,
+      'POWER MOVES: FWD+L HADOUKEN · UP+L SHORYUKEN · DOWN+L HURRICANE',
+      14,
+      VIEW_H - 14,
+      1,
+      '#9cb4e6',
+      'left',
+      null
+    );
   }
 
   // Stage Clear Banner!
@@ -270,26 +290,49 @@ export function drawWorldOverlays(
     drawPixelText(ctx, d.text, d.x - cameraX, d.y, 1, d.color, 'center', '#05060f');
   }
 
-  // Iconic River City Ransom Comic Speech Bubbles!
+  // Iconic River City Ransom Speech Bubbles + Bouncing Neurotic Stress Bubbles!!
+  const hasStress = engine.bubbles.some((b) => b.stressBouncing);
+  if (hasStress && engine.mode === 'PLAYING') {
+    const pulse = Math.floor(engine.tick / 14) % 2 === 0;
+    drawPixelText(
+      ctx,
+      'STRESSING OUT! HEAL ABOVE 70% HP TO CLEAR ANXIETY BUBBLES!',
+      VIEW_W / 2,
+      VIEW_H - 32,
+      1,
+      pulse ? '#ff2e88' : '#ffe58f',
+      'center',
+      '#05060f'
+    );
+  }
+
   for (const b of engine.bubbles) {
-    const sx = Math.max(80, Math.min(VIEW_W - 80, b.x - cameraX));
-    const sy = Math.max(54, b.y);
+    const isStress = Boolean(b.stressBouncing);
+    const jitterX = isStress ? Math.sin(engine.tick * 0.55 + b.y) * 1.5 : 0;
+    const jitterY = isStress ? Math.cos(engine.tick * 0.45 + b.x) * 1.5 : 0;
+    const sx = isStress
+      ? Math.max(76, Math.min(VIEW_W - 76, b.x + jitterX))
+      : Math.max(80, Math.min(VIEW_W - 80, b.x - cameraX));
+    const sy = isStress
+      ? Math.max(72, Math.min(VIEW_H - 18, b.y + jitterY))
+      : Math.max(64, b.y);
     const tw = measurePixelText(b.text, 1);
     const bw = tw + 14;
     const bh = 16;
 
     ctx.save();
-    ctx.globalAlpha = Math.min(1, b.timer / 18);
-    ctx.fillStyle = '#090b18';
+    ctx.globalAlpha = isStress ? 0.92 : Math.min(1, b.timer / 18);
+    ctx.fillStyle = isStress ? '#240917' : '#090b18';
     ctx.fillRect(sx - bw / 2, sy - bh, bw, bh);
-    ctx.strokeStyle = b.color;
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = isStress ? (engine.tick % 16 < 8 ? '#ff2e88' : '#ffae34') : b.color;
+    ctx.lineWidth = isStress ? 2 : 1.5;
     ctx.strokeRect(sx - bw / 2, sy - bh, bw, bh);
-    // Comic tail pointer
-    ctx.fillStyle = b.color;
-    ctx.fillRect(sx - 2, sy, 4, 4);
+    if (!isStress) {
+      ctx.fillStyle = b.color;
+      ctx.fillRect(sx - 2, sy, 4, 4);
+    }
 
-    drawPixelText(ctx, b.text, sx, sy - bh + 5, 1, b.color, 'center', null);
+    drawPixelText(ctx, b.text, sx, sy - bh + 5, 1, isStress ? '#ffe5f0' : b.color, 'center', null);
     ctx.restore();
   }
 }

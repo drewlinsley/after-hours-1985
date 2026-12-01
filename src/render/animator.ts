@@ -388,6 +388,65 @@ export function computeFighterPose(f: Fighter): ArticulatedPose {
       return base;
     }
 
+    case 'hadouken': {
+      base.torsoLean = 0.28;
+      base.frontShoulder = 1.55;
+      base.frontElbow = 0.08;
+      base.backShoulder = 1.48;
+      base.backElbow = 0.12;
+      base.expression = 'scream';
+      base.smearArc = {
+        active: f.stateTimer > 8,
+        x: 22,
+        y: -36,
+        radius: 22,
+        startAngle: -1.1,
+        endAngle: 1.1,
+        color: '#2cf2ff',
+      };
+      return base;
+    }
+
+    case 'shoryuken': {
+      base.torsoLean = -0.1;
+      base.frontShoulder = 2.85;
+      base.frontElbow = 0.08;
+      base.backShoulder = -0.5;
+      base.frontHip = 0.85;
+      base.frontKnee = -1.2;
+      base.expression = 'scream';
+      base.smearArc = {
+        active: true,
+        x: 12,
+        y: -48,
+        radius: 36,
+        startAngle: -Math.PI * 0.9,
+        endAngle: 0.25,
+        color: '#ffae34',
+      };
+      return base;
+    }
+
+    case 'tatsumaki': {
+      const spin = t * 34;
+      base.hipY = -8;
+      base.frontHip = 1.5;
+      base.frontKnee = -0.05;
+      base.backHip = -0.5;
+      base.backKnee = -1.1;
+      base.expression = 'fierce';
+      base.smearArc = {
+        active: true,
+        x: 0,
+        y: -26,
+        radius: 42,
+        startAngle: spin,
+        endAngle: spin + Math.PI * 1.45,
+        color: '#ff2e88',
+      };
+      return base;
+    }
+
     case 'grabHold': {
       base.torsoLean = 0.2;
       base.frontShoulder = 1.25;

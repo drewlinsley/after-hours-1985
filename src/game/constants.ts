@@ -54,8 +54,39 @@ export interface AttackFrameData {
   sfx: string;
 }
 
+export function getComboHeatLevel(comboHits: number): 0 | 1 | 2 | 3 {
+  if (comboHits >= 14) return 3;
+  if (comboHits >= 8) return 2;
+  if (comboHits >= 4) return 1;
+  return 0;
+}
+
+export function getComboHeatDamageMult(level: 0 | 1 | 2 | 3): number {
+  return level === 3 ? 1.68 : level === 2 ? 1.42 : level === 1 ? 1.2 : 1.0;
+}
+
+export function getComboHeatSpeedMult(level: 0 | 1 | 2 | 3): number {
+  return level === 3 ? 1.24 : level === 2 ? 1.15 : level === 1 ? 1.08 : 1.0;
+}
+
+export function getComboHeatLabel(level: 0 | 1 | 2 | 3): string {
+  if (level === 3) return 'SOHO INFERNO!! +68% DMG';
+  if (level === 2) return 'RED HOT!! +42% DMG';
+  if (level === 1) return 'HEATING UP! +20% DMG';
+  return '';
+}
+
 export const ATTACK_DATA: Record<
-  'attack1' | 'attack2' | 'attack3' | 'attack4' | 'runAttack' | 'jumpKick' | 'special',
+  | 'attack1'
+  | 'attack2'
+  | 'attack3'
+  | 'attack4'
+  | 'runAttack'
+  | 'jumpKick'
+  | 'special'
+  | 'hadouken'
+  | 'shoryuken'
+  | 'tatsumaki',
   AttackFrameData
 > = {
   attack1: {
@@ -155,5 +186,47 @@ export const ATTACK_DATA: Record<
     hitstop: HITSTOP_SPECIAL,
     panicGain: 0,
     sfx: 'special_blast',
+  },
+  hadouken: {
+    duration: 22,
+    activeStart: 6,
+    activeEnd: 10,
+    reach: 44,
+    yTol: 26,
+    damageMult: 1.5,
+    knockbackX: 6.5,
+    knockupZ: 4.5,
+    knockdown: true,
+    hitstop: HITSTOP_HEAVY,
+    panicGain: 6,
+    sfx: 'special_blast',
+  },
+  shoryuken: {
+    duration: 28,
+    activeStart: 2,
+    activeEnd: 17,
+    reach: 58,
+    yTol: 32,
+    damageMult: 2.35,
+    knockbackX: 6.2,
+    knockupZ: 10.2,
+    knockdown: true,
+    hitstop: HITSTOP_SPECIAL,
+    panicGain: 10,
+    sfx: 'hit_heavy',
+  },
+  tatsumaki: {
+    duration: 30,
+    activeStart: 3,
+    activeEnd: 24,
+    reach: 66,
+    yTol: 34,
+    damageMult: 1.75,
+    knockbackX: 8.8,
+    knockupZ: 5.8,
+    knockdown: true,
+    hitstop: HITSTOP_HEAVY,
+    panicGain: 8,
+    sfx: 'hit_heavy',
   },
 };

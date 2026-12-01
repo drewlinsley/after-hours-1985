@@ -7,12 +7,14 @@ import { GameEngine } from './game/engine';
 import { InputManager } from './game/input';
 import type { InputState, NetGameEvent, PlayableId } from './game/types';
 import { MultiplayerClient } from './net/client';
+import { preloadCutsceneArt } from './render/cutsceneImages';
 import { GameRenderer } from './render/renderer';
 import { initTouchControls } from './ui/touchControls';
 
 const HIGHSCORE_KEY = 'after_hours_1985_highscore';
 
 function bootstrap(): void {
+  preloadCutsceneArt();
   const canvas = document.getElementById('game-canvas') as HTMLCanvasElement | null;
   if (!canvas) throw new Error('Missing #game-canvas');
 

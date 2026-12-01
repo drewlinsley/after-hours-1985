@@ -37,6 +37,9 @@ export type FighterState =
   | 'grabbed'
   | 'throw'
   | 'special'
+  | 'hadouken'
+  | 'shoryuken'
+  | 'tatsumaki'
   | 'pickup'
   | 'throwItem'
   | 'hurt'
@@ -54,6 +57,7 @@ export type PropKind =
   | 'bar_stool'
   | 'coaster_shuriken'
   | 'ice_bomb'
+  | 'hadouken_orb'
   | 'trash_can'
   | 'phone_booth'
   | 'amp_stack'
@@ -133,6 +137,9 @@ export interface Fighter {
   lastTapTimer: number;
   speedTrailTimer: number;
   koFadeTimer: number;
+  bufferedTurnDir?: -1 | 0 | 1;
+  motionDownTimer?: number;
+  motionFwdTimer?: number;
 }
 
 export interface Prop {
@@ -213,6 +220,9 @@ export interface SpeechBubble {
   timer: number;
   maxTimer: number;
   color: string;
+  stressBouncing?: boolean;
+  vx?: number;
+  vy?: number;
 }
 
 export interface DamageNumber {

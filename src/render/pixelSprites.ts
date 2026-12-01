@@ -1,8 +1,9 @@
 /**
- * Authentic 8-Bit / 16-Bit Pixel-Matrix Sprite Atlas for AFTER HOURS (1985).
- * River City Ransom × Double Dragon × Ninja Gaiden pixel-art sprites,
- * 32×32 animated talking/blinking character bust portraits, pixel vehicles, and pixel props.
- * Zero vector circles/ovals or stick-figure limbs — pure crisp pixel matrices with 1px ink outlines!
+ * High-Detail 16-Bit SNES / Streets of Rage 2 / Neo-Geo Pixel-Matrix Sprite Atlas
+ * for AFTER HOURS: THE VIDEO GAME.
+ *
+ * 44×58 detailed 4-tone shaded pixel-art fighters (rendered crisp at ~54×71px),
+ * 48×48 SNES anime talking/blinking character bust portraits, crisp vehicles, and props.
  */
 
 import type { FaceExpression } from './animator';
@@ -30,6 +31,9 @@ export type SpritePose =
   | 'grabHold'
   | 'throw'
   | 'special'
+  | 'hadouken'
+  | 'shoryuken'
+  | 'tatsumaki'
   | 'windup'
   | 'hurt'
   | 'knockdown'
@@ -98,8 +102,9 @@ export type PortraitId =
 
 export type MouthState = 'closed' | 'half' | 'open' | 'shock' | 'smug';
 
-const SPRITE_W = 26;
-const SPRITE_H = 34;
+// High-detail 16-bit SNES sprite dimensions (Streets of Rage 2 / Final Fight scale!)
+export const SPRITE_W = 44;
+export const SPRITE_H = 58;
 
 const spriteCache = new Map<string, HTMLCanvasElement>();
 const portraitCache = new Map<string, HTMLCanvasElement>();
@@ -118,7 +123,6 @@ function makeCanvas(w: number, h: number): HTMLCanvasElement | null {
   return c;
 }
 
-/** Darken a #rrggbb hex color by factor (0..1) for crisp 3-tone 8-bit shading */
 export function shadeHex(hex: string, factor: number): string {
   const clean = hex.replace('#', '');
   if (clean.length !== 6) return hex;
@@ -128,7 +132,6 @@ export function shadeHex(hex: string, factor: number): string {
   return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
 }
 
-/** Lighten a #rrggbb hex color toward white for pixel hair highlights */
 export function tintHex(hex: string, amount: number): string {
   const clean = hex.replace('#', '');
   if (clean.length !== 6) return hex;
@@ -138,11 +141,6 @@ export function tintHex(hex: string, amount: number): string {
   return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
 }
 
-/**
- * Pixel-buffer builder for crisp 1px pixel art with automatic 1px #090a14 ink outline pass!
- * Using a mutable char grid lets us author clean anatomical pixel sprites (heads, torsos,
- * limbs, hair, coats, clippers, faces) with guaranteed 8-bit pixel crispness and zero circles.
- */
 class PixelGrid {
   readonly w: number;
   readonly h: number;
@@ -161,11 +159,6 @@ class PixelGrid {
     this.cells[iy * this.w + ix] = ch;
   }
 
-  get(x: number, y: number): string {
-    if (x < 0 || x >= this.w || y < 0 || y >= this.h) return '.';
-    return this.cells[y * this.w + x];
-  }
-
   rect(x: number, y: number, w: number, h: number, ch: string): void {
     const x0 = Math.round(x);
     const y0 = Math.round(y);
@@ -176,7 +169,39 @@ class PixelGrid {
     }
   }
 
-  /** Stamp an ASCII pixel art block (rows of single chars, '.' = skip) */
+  /** Sculpted shaded capsule for anatomical 16-bit SNES limbs & sleeves */
+  limbSegment(
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    radius: number,
+    litCh: string,
+    shadeCh: string,
+    hiCh?: string
+  ): void {
+    const steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 1.6));
+    for (let i = 0; i <= steps; i++) {
+      const f = i / steps;
+      const cx = x0 + (x1 - x0) * f;
+      const cy = y0 + (y1 - y0) * f;
+      const r = Math.round(radius);
+      for (let dy = -r; dy <= r; dy++) {
+        for (let dx = -r; dx <= r; dx++) {
+          if (dx * dx + dy * dy <= radius * radius + 0.35) {
+            const ch =
+              dx < -radius * 0.2
+                ? shadeCh
+                : hiCh && dx > radius * 0.45 && dy <= 0
+                ? hiCh
+                : litCh;
+            this.set(cx + dx, cy + dy, ch);
+          }
+        }
+      }
+    }
+  }
+
   stamp(ox: number, oy: number, rows: string[]): void {
     for (let r = 0; r < rows.length; r++) {
       const row = rows[r];
@@ -189,48 +214,6 @@ class PixelGrid {
     }
   }
 
-  /** Draw a thick pixel line (Bresenham) for crisp jointed pixel arms/legs */
-  pixelLine(x0: number, y0: number, x1: number, y1: number, ch: string, thick = 2, shadeCh?: string): void {
-    let ix0 = Math.round(x0);
-    let iy0 = Math.round(y0);
-    const ix1 = Math.round(x1);
-    const iy1 = Math.round(y1);
-    const dx = Math.abs(ix1 - ix0);
-    const dy = Math.abs(iy1 - iy0);
-    const sx = ix0 < ix1 ? 1 : -1;
-    const sy = iy0 < iy1 ? 1 : -1;
-    let err = dx - dy;
-
-    while (true) {
-      if (thick === 1) {
-        this.set(ix0, iy0, ch);
-      } else if (thick === 2) {
-        this.set(ix0, iy0, shadeCh ?? ch);
-        this.set(ix0 + 1, iy0, ch);
-        this.set(ix0, iy0 + 1, shadeCh ?? ch);
-        this.set(ix0 + 1, iy0 + 1, ch);
-      } else {
-        this.set(ix0 - 1, iy0, shadeCh ?? ch);
-        this.set(ix0, iy0, ch);
-        this.set(ix0 + 1, iy0, ch);
-        this.set(ix0 - 1, iy0 + 1, shadeCh ?? ch);
-        this.set(ix0, iy0 + 1, ch);
-        this.set(ix0 + 1, iy0 + 1, ch);
-      }
-      if (ix0 === ix1 && iy0 === iy1) break;
-      const e2 = err * 2;
-      if (e2 > -dy) {
-        err -= dy;
-        ix0 += sx;
-      }
-      if (e2 < dx) {
-        err += dx;
-        iy0 += sy;
-      }
-    }
-  }
-
-  /** Add classic NES/SNES 1px dark outline 'O' on empty pixels orthogonally bordering solid pixels */
   applyOutline(outlineChar = 'O'): void {
     const copy = this.cells.slice();
     const dirs = [
@@ -247,7 +230,7 @@ class PixelGrid {
           const ny = y + dy;
           if (nx >= 0 && nx < this.w && ny >= 0 && ny < this.h) {
             const nc = copy[ny * this.w + nx];
-            if (nc !== '.' && nc !== outlineChar && nc !== 'Z') {
+            if (nc !== '.' && nc !== outlineChar) {
               this.cells[y * this.w + x] = outlineChar;
               break;
             }
@@ -257,7 +240,6 @@ class PixelGrid {
     }
   }
 
-  /** Render grid to an offscreen canvas using the color map */
   toCanvas(colors: Record<string, string>): HTMLCanvasElement | null {
     const c = makeCanvas(this.w, this.h);
     if (!c) return null;
@@ -278,21 +260,19 @@ class PixelGrid {
 }
 
 interface PoseSkeleton {
-  // Coordinates in 26x34 sprite space (center X = 13, floor Y = 33)
+  // Coordinates in 44x58 high-detail SNES sprite space (center X = 22, floor Y = 55)
   headX: number;
   headY: number;
   torsoX: number;
   torsoY: number;
-  torsoLean: number; // pixel shift of top of torso
+  torsoLean: number;
   tieShift: number;
-  // Legs: hip -> knee -> foot
   bHip: [number, number];
   bKnee: [number, number];
   bFoot: [number, number];
   fHip: [number, number];
   fKnee: [number, number];
   fFoot: [number, number];
-  // Arms: shoulder -> elbow -> hand
   bSh: [number, number];
   bEl: [number, number];
   bHd: [number, number];
@@ -304,207 +284,223 @@ interface PoseSkeleton {
 
 const POSE_TABLE: Record<SpritePose, PoseSkeleton> = {
   idle0: {
-    headX: 9, headY: 4, torsoX: 9, torsoY: 13, torsoLean: 0, tieShift: 0,
-    bHip: [10, 22], bKnee: [10, 27], bFoot: [9, 31],
-    fHip: [14, 22], fKnee: [15, 27], fFoot: [15, 31],
-    bSh: [15, 14], bEl: [17, 17], bHd: [19, 15],
-    fSh: [10, 14], fEl: [9, 18], fHd: [13, 17],
+    headX: 17, headY: 8, torsoX: 16, torsoY: 22, torsoLean: 1, tieShift: 0,
+    bHip: [18, 37], bKnee: [17, 45], bFoot: [16, 53],
+    fHip: [24, 37], fKnee: [25, 45], fFoot: [26, 53],
+    bSh: [25, 24], bEl: [29, 29], bHd: [33, 26],
+    fSh: [17, 24], fEl: [15, 31], fHd: [22, 29],
   },
   idle1: {
-    headX: 9, headY: 5, torsoX: 9, torsoY: 14, torsoLean: 0, tieShift: 1,
-    bHip: [10, 23], bKnee: [9, 27], bFoot: [9, 31],
-    fHip: [14, 23], fKnee: [15, 27], fFoot: [15, 31],
-    bSh: [15, 15], bEl: [18, 18], bHd: [20, 16],
-    fSh: [10, 15], fEl: [9, 19], fHd: [13, 18],
+    headX: 17, headY: 9, torsoX: 16, torsoY: 23, torsoLean: 1, tieShift: 1,
+    bHip: [18, 38], bKnee: [17, 46], bFoot: [16, 53],
+    fHip: [24, 38], fKnee: [25, 46], fFoot: [26, 53],
+    bSh: [25, 25], bEl: [30, 30], bHd: [34, 27],
+    fSh: [17, 25], fEl: [15, 32], fHd: [22, 30],
   },
-  // Genuine 6-frame forward-stride walk cycle (knees clearly bending forward!)
+  // Smooth 6-frame Streets of Rage 2 forward-stride walk!
   walk0: {
-    headX: 10, headY: 4, torsoX: 10, torsoY: 13, torsoLean: 1, tieShift: -1,
-    bHip: [11, 22], bKnee: [9, 27], bFoot: [6, 31],
-    fHip: [14, 22], fKnee: [17, 26], fFoot: [18, 31],
-    bSh: [15, 14], bEl: [17, 18], bHd: [19, 19],
-    fSh: [10, 14], fEl: [8, 18], fHd: [7, 20],
+    headX: 18, headY: 8, torsoX: 17, torsoY: 22, torsoLean: 2, tieShift: -2,
+    bHip: [19, 37], bKnee: [15, 45], bFoot: [10, 53],
+    fHip: [24, 37], fKnee: [29, 44], fFoot: [31, 53],
+    bSh: [26, 24], bEl: [30, 30], bHd: [33, 31],
+    fSh: [18, 24], fEl: [14, 30], fHd: [12, 34],
   },
   walk1: {
-    headX: 10, headY: 5, torsoX: 10, torsoY: 14, torsoLean: 1, tieShift: -1,
-    bHip: [11, 23], bKnee: [10, 27], bFoot: [8, 31],
-    fHip: [14, 23], fKnee: [16, 27], fFoot: [16, 31],
-    bSh: [15, 15], bEl: [16, 19], bHd: [17, 20],
-    fSh: [10, 15], fEl: [9, 19], fHd: [9, 21],
+    headX: 18, headY: 9, torsoX: 17, torsoY: 23, torsoLean: 2, tieShift: -1,
+    bHip: [19, 38], bKnee: [17, 46], bFoot: [14, 53],
+    fHip: [24, 38], fKnee: [27, 45], fFoot: [27, 53],
+    bSh: [26, 25], bEl: [28, 31], bHd: [29, 33],
+    fSh: [18, 25], fEl: [16, 31], fHd: [16, 35],
   },
   walk2: {
-    headX: 10, headY: 4, torsoX: 10, torsoY: 13, torsoLean: 1, tieShift: 0,
-    bHip: [11, 22], bKnee: [14, 26], bFoot: [12, 30],
-    fHip: [13, 22], fKnee: [13, 27], fFoot: [12, 31],
-    bSh: [14, 14], bEl: [13, 18], bHd: [12, 20],
-    fSh: [11, 14], fEl: [12, 18], fHd: [15, 19],
+    headX: 18, headY: 8, torsoX: 17, torsoY: 22, torsoLean: 2, tieShift: 0,
+    bHip: [19, 37], bKnee: [24, 44], bFoot: [20, 51],
+    fHip: [22, 37], fKnee: [22, 45], fFoot: [21, 53],
+    bSh: [24, 24], bEl: [22, 30], bHd: [20, 33],
+    fSh: [19, 24], fEl: [21, 30], fHd: [25, 31],
   },
   walk3: {
-    headX: 10, headY: 4, torsoX: 10, torsoY: 13, torsoLean: 1, tieShift: -1,
-    bHip: [13, 22], bKnee: [17, 26], bFoot: [18, 31],
-    fHip: [11, 22], fKnee: [9, 27], fFoot: [6, 31],
-    bSh: [14, 14], bEl: [11, 18], bHd: [9, 20],
-    fSh: [11, 14], fEl: [14, 18], fHd: [18, 17],
+    headX: 18, headY: 8, torsoX: 17, torsoY: 22, torsoLean: 2, tieShift: -2,
+    bHip: [23, 37], bKnee: [29, 44], bFoot: [31, 53],
+    fHip: [19, 37], fKnee: [15, 45], fFoot: [10, 53],
+    bSh: [24, 24], bEl: [19, 30], bHd: [16, 33],
+    fSh: [19, 24], fEl: [24, 30], fHd: [30, 29],
   },
   walk4: {
-    headX: 10, headY: 5, torsoX: 10, torsoY: 14, torsoLean: 1, tieShift: -1,
-    bHip: [13, 23], bKnee: [15, 27], bFoot: [16, 31],
-    fHip: [11, 23], fKnee: [10, 27], fFoot: [8, 31],
-    bSh: [14, 15], bEl: [12, 19], bHd: [11, 21],
-    fSh: [11, 15], fEl: [13, 19], fHd: [16, 19],
+    headX: 18, headY: 9, torsoX: 17, torsoY: 23, torsoLean: 2, tieShift: -1,
+    bHip: [23, 38], bKnee: [26, 45], bFoot: [27, 53],
+    fHip: [19, 38], fKnee: [17, 46], fFoot: [14, 53],
+    bSh: [24, 25], bEl: [21, 31], bHd: [19, 34],
+    fSh: [19, 25], fEl: [22, 31], fHd: [27, 31],
   },
   walk5: {
-    headX: 10, headY: 4, torsoX: 10, torsoY: 13, torsoLean: 1, tieShift: 0,
-    bHip: [12, 22], bKnee: [12, 27], bFoot: [12, 31],
-    fHip: [12, 22], fKnee: [15, 26], fFoot: [14, 30],
-    bSh: [14, 14], bEl: [15, 18], bHd: [16, 19],
-    fSh: [10, 14], fEl: [10, 18], fHd: [11, 20],
+    headX: 18, headY: 8, torsoX: 17, torsoY: 22, torsoLean: 2, tieShift: 0,
+    bHip: [21, 37], bKnee: [21, 45], bFoot: [21, 53],
+    fHip: [21, 37], fKnee: [26, 44], fFoot: [23, 51],
+    bSh: [24, 24], bEl: [26, 30], bHd: [28, 32],
+    fSh: [18, 24], fEl: [18, 30], fHd: [19, 33],
   },
   run0: {
-    headX: 12, headY: 5, torsoX: 10, torsoY: 14, torsoLean: 2, tieShift: -2,
-    bHip: [10, 22], bKnee: [7, 26], bFoot: [3, 29],
-    fHip: [14, 22], fKnee: [18, 25], fFoot: [19, 30],
-    bSh: [15, 14], bEl: [19, 16], bHd: [21, 14],
-    fSh: [10, 14], fEl: [7, 17], fHd: [5, 19],
+    headX: 21, headY: 9, torsoX: 17, torsoY: 23, torsoLean: 4, tieShift: -4,
+    bHip: [18, 37], bKnee: [12, 44], bFoot: [6, 49],
+    fHip: [24, 37], fKnee: [31, 42], fFoot: [33, 52],
+    bSh: [26, 24], bEl: [32, 28], bHd: [36, 24],
+    fSh: [17, 24], fEl: [12, 29], fHd: [8, 32],
   },
   run1: {
-    headX: 12, headY: 4, torsoX: 10, torsoY: 13, torsoLean: 2, tieShift: -2,
-    bHip: [11, 22], bKnee: [12, 26], bFoot: [10, 31],
-    fHip: [13, 22], fKnee: [16, 26], fFoot: [15, 31],
-    bSh: [15, 14], bEl: [16, 18], bHd: [17, 18],
-    fSh: [10, 14], fEl: [10, 18], fHd: [12, 19],
+    headX: 21, headY: 8, torsoX: 17, torsoY: 22, torsoLean: 4, tieShift: -4,
+    bHip: [19, 37], bKnee: [20, 44], bFoot: [17, 53],
+    fHip: [23, 37], fKnee: [28, 44], fFoot: [26, 53],
+    bSh: [26, 24], bEl: [28, 30], bHd: [30, 30],
+    fSh: [17, 24], fEl: [17, 30], fHd: [21, 32],
   },
   run2: {
-    headX: 12, headY: 5, torsoX: 10, torsoY: 14, torsoLean: 2, tieShift: -2,
-    bHip: [13, 22], bKnee: [18, 25], bFoot: [19, 30],
-    fHip: [10, 22], fKnee: [7, 26], fFoot: [3, 29],
-    bSh: [14, 14], bEl: [10, 18], bHd: [7, 19],
-    fSh: [11, 14], fEl: [15, 17], fHd: [20, 15],
+    headX: 21, headY: 9, torsoX: 17, torsoY: 23, torsoLean: 4, tieShift: -4,
+    bHip: [23, 37], bKnee: [31, 42], bFoot: [33, 52],
+    fHip: [18, 37], fKnee: [12, 44], fFoot: [6, 49],
+    bSh: [24, 24], bEl: [17, 30], bHd: [12, 32],
+    fSh: [19, 24], fEl: [26, 29], fHd: [34, 26],
   },
   run3: {
-    headX: 12, headY: 4, torsoX: 10, torsoY: 13, torsoLean: 2, tieShift: -2,
-    bHip: [12, 22], bKnee: [15, 26], bFoot: [13, 30],
-    fHip: [11, 22], fKnee: [11, 27], fFoot: [10, 31],
-    bSh: [14, 14], bEl: [13, 18], bHd: [12, 19],
-    fSh: [10, 14], fEl: [12, 18], fHd: [15, 18],
+    headX: 21, headY: 8, torsoX: 17, torsoY: 22, torsoLean: 4, tieShift: -4,
+    bHip: [21, 37], bKnee: [26, 44], bFoot: [23, 51],
+    fHip: [19, 37], fKnee: [19, 45], fFoot: [17, 53],
+    bSh: [24, 24], bEl: [22, 30], bHd: [21, 32],
+    fSh: [17, 24], fEl: [21, 30], fHd: [26, 30],
   },
   attack1: {
-    // Snappy extending jab!
-    headX: 11, headY: 4, torsoX: 10, torsoY: 13, torsoLean: 1, tieShift: -1,
-    bHip: [10, 22], bKnee: [8, 27], bFoot: [6, 31],
-    fHip: [14, 22], fKnee: [16, 27], fFoot: [17, 31],
-    bSh: [14, 14], bEl: [10, 17], bHd: [9, 16],
-    fSh: [13, 14], fEl: [18, 14], fHd: [23, 14],
+    headX: 19, headY: 8, torsoX: 17, torsoY: 22, torsoLean: 2, tieShift: -2,
+    bHip: [17, 37], bKnee: [14, 45], bFoot: [11, 53],
+    fHip: [24, 37], fKnee: [28, 45], fFoot: [29, 53],
+    bSh: [24, 24], bEl: [17, 29], bHd: [15, 27],
+    fSh: [22, 24], fEl: [31, 24], fHd: [40, 24],
   },
   attack2: {
-    // Heavy right cross lunge!
-    headX: 12, headY: 5, torsoX: 11, torsoY: 14, torsoLean: 2, tieShift: -2,
-    bHip: [10, 22], bKnee: [7, 27], bFoot: [5, 31],
-    fHip: [15, 22], fKnee: [18, 26], fFoot: [19, 31],
-    bSh: [13, 15], bEl: [18, 15], bHd: [24, 15],
-    fSh: [10, 15], fEl: [7, 18], fHd: [7, 16],
+    headX: 21, headY: 9, torsoX: 18, torsoY: 23, torsoLean: 3, tieShift: -3,
+    bHip: [17, 37], bKnee: [12, 45], bFoot: [9, 53],
+    fHip: [25, 37], fKnee: [31, 44], fFoot: [33, 53],
+    bSh: [23, 25], bEl: [32, 25], bHd: [41, 25],
+    fSh: [17, 25], fEl: [12, 30], fHd: [12, 27],
   },
   attack3: {
-    // High Double Dragon snap kick!
-    headX: 8, headY: 5, torsoX: 8, torsoY: 14, torsoLean: -1, tieShift: 1,
-    bHip: [10, 22], bKnee: [9, 27], bFoot: [8, 31],
-    fHip: [13, 22], fKnee: [18, 20], fFoot: [23, 17],
-    bSh: [12, 15], bEl: [15, 17], bHd: [17, 15],
-    fSh: [8, 15], fEl: [5, 18], fHd: [4, 16],
+    headX: 14, headY: 9, torsoX: 14, torsoY: 23, torsoLean: -2, tieShift: 2,
+    bHip: [17, 37], bKnee: [15, 45], bFoot: [14, 53],
+    fHip: [22, 37], fKnee: [31, 34], fFoot: [40, 29],
+    bSh: [21, 25], bEl: [26, 29], bHd: [30, 26],
+    fSh: [14, 25], fEl: [9, 30], fHd: [7, 27],
   },
   attack4: {
-    // Rising Shoryuken Uppercut!
-    headX: 11, headY: 3, torsoX: 10, torsoY: 12, torsoLean: 1, tieShift: -1,
-    bHip: [10, 21], bKnee: [9, 26], bFoot: [7, 31],
-    fHip: [14, 21], fKnee: [17, 25], fFoot: [16, 30],
-    bSh: [13, 13], bEl: [10, 17], bHd: [8, 18],
-    fSh: [13, 13], fEl: [18, 10], fHd: [20, 4],
+    headX: 19, headY: 6, torsoX: 17, torsoY: 20, torsoLean: 2, tieShift: -2,
+    bHip: [17, 35], bKnee: [15, 44], bFoot: [12, 53],
+    fHip: [24, 35], fKnee: [29, 42], fFoot: [28, 51],
+    bSh: [22, 22], bEl: [17, 29], bHd: [14, 31],
+    fSh: [22, 22], fEl: [31, 17], fHd: [34, 7],
+  },
+  hadouken: {
+    // Classic Ryu/Ken dual-palm energy blast forward!
+    headX: 20, headY: 9, torsoX: 17, torsoY: 23, torsoLean: 3, tieShift: -3,
+    bHip: [16, 37], bKnee: [12, 45], bFoot: [9, 53],
+    fHip: [25, 37], fKnee: [30, 44], fFoot: [31, 53],
+    bSh: [24, 24], bEl: [32, 25], bHd: [40, 25],
+    fSh: [21, 26], fEl: [31, 27], fHd: [40, 27],
+  },
+  shoryuken: {
+    // Blazing rising Dragon Uppercut!
+    headX: 19, headY: 5, torsoX: 17, torsoY: 19, torsoLean: 1, tieShift: -2,
+    bHip: [17, 34], bKnee: [15, 43], bFoot: [13, 52],
+    fHip: [24, 34], fKnee: [31, 38], fFoot: [27, 46],
+    bSh: [21, 22], bEl: [15, 28], bHd: [13, 30],
+    fSh: [23, 20], fEl: [29, 13], fHd: [30, 4],
+  },
+  tatsumaki: {
+    // Spinning Hurricane Kick!
+    headX: 15, headY: 7, torsoX: 15, torsoY: 21, torsoLean: -1, tieShift: 3,
+    bHip: [18, 35], bKnee: [16, 42], bFoot: [13, 47],
+    fHip: [22, 35], fKnee: [31, 35], fFoot: [40, 35],
+    bSh: [23, 23], bEl: [28, 25], bHd: [33, 23],
+    fSh: [14, 23], fEl: [9, 25], fHd: [5, 23],
   },
   runAttack: {
-    // Flying shoulder/elbow dash slam!
-    headX: 13, headY: 5, torsoX: 11, torsoY: 14, torsoLean: 3, tieShift: -3,
-    bHip: [9, 22], bKnee: [6, 26], bFoot: [3, 29],
-    fHip: [14, 22], fKnee: [19, 24], fFoot: [17, 29],
-    bSh: [14, 14], bEl: [10, 17], bHd: [6, 17],
-    fSh: [14, 14], fEl: [20, 14], fHd: [23, 12],
+    headX: 22, headY: 9, torsoX: 18, torsoY: 23, torsoLean: 5, tieShift: -5,
+    bHip: [16, 37], bKnee: [10, 44], bFoot: [5, 49],
+    fHip: [24, 37], fKnee: [32, 41], fFoot: [29, 49],
+    bSh: [24, 24], bEl: [17, 29], bHd: [10, 29],
+    fSh: [24, 24], fEl: [34, 24], fHd: [40, 21],
   },
   jump: {
-    headX: 10, headY: 3, torsoX: 10, torsoY: 12, torsoLean: 1, tieShift: -1,
-    bHip: [10, 20], bKnee: [13, 24], bFoot: [10, 28],
-    fHip: [13, 20], fKnee: [17, 23], fFoot: [15, 27],
-    bSh: [14, 13], bEl: [17, 11], bHd: [19, 9],
-    fSh: [9, 13], fEl: [7, 16], fHd: [6, 14],
+    headX: 17, headY: 6, torsoX: 17, torsoY: 20, torsoLean: 2, tieShift: -2,
+    bHip: [17, 34], bKnee: [22, 41], bFoot: [17, 48],
+    fHip: [22, 34], fKnee: [29, 39], fFoot: [26, 46],
+    bSh: [24, 22], bEl: [29, 19], bHd: [33, 15],
+    fSh: [16, 22], fEl: [12, 27], fHd: [10, 24],
   },
   jumpKick: {
-    // Classic flying arcade jump kick!
-    headX: 7, headY: 4, torsoX: 7, torsoY: 13, torsoLean: -2, tieShift: 1,
-    bHip: [9, 21], bKnee: [11, 25], bFoot: [8, 28],
-    fHip: [12, 21], fKnee: [18, 22], fFoot: [23, 22],
-    bSh: [12, 14], bEl: [15, 16], bHd: [18, 14],
-    fSh: [7, 14], fEl: [4, 16], fHd: [3, 13],
+    headX: 12, headY: 7, torsoX: 12, torsoY: 21, torsoLean: -3, tieShift: 2,
+    bHip: [15, 35], bKnee: [19, 42], bFoot: [14, 47],
+    fHip: [21, 35], fKnee: [31, 37], fFoot: [40, 37],
+    bSh: [20, 23], bEl: [26, 27], bHd: [31, 24],
+    fSh: [12, 23], fEl: [7, 27], fHd: [5, 22],
   },
   grabHold: {
-    headX: 11, headY: 4, torsoX: 10, torsoY: 13, torsoLean: 1, tieShift: 0,
-    bHip: [10, 22], bKnee: [9, 27], bFoot: [8, 31],
-    fHip: [14, 22], fKnee: [16, 27], fFoot: [16, 31],
-    bSh: [14, 14], bEl: [18, 15], bHd: [22, 14],
-    fSh: [12, 15], fEl: [17, 17], fHd: [22, 16],
+    headX: 19, headY: 8, torsoX: 17, torsoY: 22, torsoLean: 2, tieShift: 0,
+    bHip: [17, 37], bKnee: [15, 45], bFoot: [14, 53],
+    fHip: [24, 37], fKnee: [28, 45], fFoot: [28, 53],
+    bSh: [24, 24], bEl: [31, 25], bHd: [38, 24],
+    fSh: [21, 25], fEl: [29, 29], fHd: [38, 27],
   },
   throw: {
-    headX: 11, headY: 5, torsoX: 10, torsoY: 14, torsoLean: 2, tieShift: -2,
-    bHip: [10, 22], bKnee: [8, 27], bFoot: [6, 31],
-    fHip: [14, 22], fKnee: [17, 27], fFoot: [18, 31],
-    bSh: [14, 14], bEl: [18, 12], bHd: [22, 9],
-    fSh: [12, 14], fEl: [16, 11], fHd: [21, 8],
+    headX: 19, headY: 9, torsoX: 17, torsoY: 23, torsoLean: 3, tieShift: -3,
+    bHip: [17, 37], bKnee: [14, 45], bFoot: [10, 53],
+    fHip: [24, 37], fKnee: [29, 45], fFoot: [31, 53],
+    bSh: [24, 24], bEl: [31, 20], bHd: [38, 15],
+    fSh: [21, 24], fEl: [28, 19], fHd: [36, 14],
   },
   special: {
-    // Spinning Panic Cyclone arms wide!
-    headX: 9, headY: 4, torsoX: 9, torsoY: 13, torsoLean: 0, tieShift: 2,
-    bHip: [10, 22], bKnee: [7, 27], bFoot: [5, 31],
-    fHip: [14, 22], fKnee: [17, 27], fFoot: [19, 31],
-    bSh: [15, 14], bEl: [19, 14], bHd: [23, 13],
-    fSh: [9, 14], fEl: [5, 14], fHd: [2, 13],
+    headX: 16, headY: 8, torsoX: 16, torsoY: 22, torsoLean: 0, tieShift: 3,
+    bHip: [17, 37], bKnee: [12, 45], bFoot: [9, 53],
+    fHip: [24, 37], fKnee: [29, 45], fFoot: [33, 53],
+    bSh: [26, 24], bEl: [33, 24], bHd: [40, 22],
+    fSh: [16, 24], fEl: [9, 24], fHd: [4, 22],
   },
   windup: {
-    // Coiled-back danger telegraph!
-    headX: 8, headY: 5, torsoX: 8, torsoY: 14, torsoLean: -1, tieShift: 1,
-    bHip: [10, 22], bKnee: [8, 27], bFoot: [6, 31],
-    fHip: [14, 22], fKnee: [17, 27], fFoot: [18, 31],
-    bSh: [13, 15], bEl: [17, 16], bHd: [20, 15],
-    fSh: [9, 15], fEl: [5, 16], fHd: [3, 13],
+    headX: 14, headY: 9, torsoX: 14, torsoY: 23, torsoLean: -2, tieShift: 2,
+    bHip: [17, 37], bKnee: [14, 45], bFoot: [10, 53],
+    fHip: [24, 37], fKnee: [29, 45], fFoot: [31, 53],
+    bSh: [22, 25], bEl: [29, 27], bHd: [34, 25],
+    fSh: [15, 25], fEl: [9, 27], fHd: [5, 22],
   },
   hurt: {
-    headX: 7, headY: 5, torsoX: 8, torsoY: 14, torsoLean: -2, tieShift: 2,
-    bHip: [10, 22], bKnee: [9, 27], bFoot: [8, 31],
-    fHip: [14, 22], fKnee: [16, 27], fFoot: [16, 31],
-    bSh: [13, 15], bEl: [16, 12], bHd: [19, 10],
-    fSh: [8, 15], fEl: [5, 13], fHd: [4, 10],
+    headX: 12, headY: 9, torsoX: 14, torsoY: 23, torsoLean: -3, tieShift: 3,
+    bHip: [17, 37], bKnee: [15, 45], bFoot: [14, 53],
+    fHip: [24, 37], fKnee: [28, 45], fFoot: [28, 53],
+    bSh: [22, 25], bEl: [28, 20], bHd: [33, 17],
+    fSh: [14, 25], fEl: [9, 22], fHd: [7, 17],
   },
   knockdown: {
-    headX: 4, headY: 12, torsoX: 8, torsoY: 17, torsoLean: -3, tieShift: 2,
-    bHip: [13, 21], bKnee: [17, 18], bFoot: [21, 15],
-    fHip: [14, 23], fKnee: [19, 22], fFoot: [23, 19],
-    bSh: [10, 17], bEl: [8, 13], bHd: [6, 10],
-    fSh: [11, 20], fEl: [14, 16], fHd: [17, 13],
+    headX: 6, headY: 20, torsoX: 14, torsoY: 29, torsoLean: -5, tieShift: 3,
+    bHip: [22, 36], bKnee: [29, 31], bFoot: [36, 26],
+    fHip: [24, 39], fKnee: [32, 37], fFoot: [39, 32],
+    bSh: [17, 29], bEl: [14, 22], bHd: [10, 17],
+    fSh: [19, 34], fEl: [24, 27], fHd: [29, 22],
   },
   ko: {
-    headX: 2, headY: 22, torsoX: 8, torsoY: 24, torsoLean: 0, tieShift: 0,
-    bHip: [14, 26], bKnee: [18, 27], bFoot: [22, 28],
-    fHip: [14, 28], fKnee: [18, 29], fFoot: [23, 30],
-    bSh: [10, 24], bEl: [8, 22], bHd: [6, 21],
-    fSh: [10, 27], fEl: [12, 30], fHd: [15, 31],
+    headX: 4, headY: 38, torsoX: 15, torsoY: 41, torsoLean: 0, tieShift: 0,
+    bHip: [24, 44], bKnee: [31, 46], bFoot: [38, 48],
+    fHip: [24, 48], fKnee: [31, 49], fFoot: [39, 51],
+    bSh: [17, 41], bEl: [14, 38], bHd: [10, 36],
+    fSh: [17, 46], fEl: [21, 51], fHd: [26, 53],
     horizontal: true,
   },
   victory: {
-    headX: 9, headY: 4, torsoX: 9, torsoY: 13, torsoLean: 0, tieShift: 0,
-    bHip: [10, 22], bKnee: [9, 27], bFoot: [8, 31],
-    fHip: [14, 22], fKnee: [15, 27], fFoot: [16, 31],
-    bSh: [15, 14], bEl: [18, 10], bHd: [19, 5],
-    fSh: [9, 14], fEl: [6, 10], fHd: [5, 5],
+    headX: 16, headY: 8, torsoX: 16, torsoY: 22, torsoLean: 0, tieShift: 0,
+    bHip: [17, 37], bKnee: [15, 45], bFoot: [14, 53],
+    fHip: [24, 37], fKnee: [26, 45], fFoot: [28, 53],
+    bSh: [26, 24], bEl: [31, 17], bHd: [33, 9],
+    fSh: [16, 24], fEl: [10, 17], fHd: [9, 9],
   },
 };
 
-function drawPixelHeadOnGrid(
+function drawSNESHeadOnGrid(
   g: PixelGrid,
   hx: number,
   hy: number,
@@ -514,154 +510,194 @@ function drawPixelHeadOnGrid(
   glasses: boolean,
   plastered: boolean
 ): void {
-  // 8x8 sculpted pixel-art head with jaw taper & 3-tone cheek shade!
-  const faceTemplate = [
-    '.dddddd.',
-    'ddssssss',
-    'ddssssss',
-    'ddssssss',
-    'ddssssss',
-    'ddssssss',
-    '.dsssss.',
-    '..dsss..',
+  // Neck with shadow
+  g.rect(hx + 3, hy + 12, 5, 3, 'd');
+  g.rect(hx + 5, hy + 12, 3, 3, 's');
+
+  // High-detail 12×13 SNES anime/Streets-of-Rage face with 3-tone shading & sculpted jaw!
+  const faceRows = [
+    '..dddddddd..',
+    '.ddssssssSS.',
+    'dddsssssssSS',
+    'ddssssssssSS',
+    'ddssssssssSS',
+    'ddssssssssSS',
+    'ddsssssssss.',
+    'ddsssssssss.',
+    '.ddsssssss..',
+    '.dddssssss..',
+    '..dddssss...',
+    '...dddss....',
   ];
-  g.stamp(hx, hy, faceTemplate);
+  g.stamp(hx, hy, faceRows);
+  // Subtle ear
+  g.rect(hx, hy + 5, 2, 3, 'd');
+  g.set(hx + 1, hy + 6, 's');
 
-  // Subtle pixel skin highlight on forehead/nose bridge (keep rim tint strictly on jacket edge!)
-  g.set(hx + 6, hy + 1, 's');
-
-  // Hair / Hat Pixel Templates (every single movie character immediately recognizable!)
+  // Detailed 16-bit SNES Hair / Hat Styles with specular highlights!
   if (mohawkCut && !plastered) {
-    // Paul's hilariously shaved Club Berlin half-mohawk!
-    g.stamp(hx, hy - 3, [
-      '...h....',
-      '..hHh...',
-      '..hhh...',
-      '.ddhhh..',
+    // Paul's Club Berlin half-shaved mohawk strip!
+    g.rect(hx + 1, hy - 1, 9, 3, 'd');
+    g.stamp(hx + 3, hy - 5, [
+      '..H..',
+      '.hHh.',
+      '.hhh.',
+      'hhHhh',
+      '.hhh.',
     ]);
   } else {
     switch (hairStyle) {
       case 'parted':
-        g.stamp(hx - 1, hy - 2, [
-          '..hHHhh..',
-          '.hhhHHhh.',
-          '.hhh..hh.',
-          '.hh......',
-          '.h.......',
+        g.stamp(hx - 1, hy - 3, [
+          '...hhHHhhh...',
+          '..hhhHHHhhh..',
+          '.hhhhHHhhhhh.',
+          '.hhhh...hhhh.',
+          '.hhh......hh.',
+          '.hh..........',
+          '.hh..........',
         ]);
         break;
       case 'bob':
-        g.stamp(hx - 1, hy - 2, [
-          '..hHHhh..',
-          '.hhhhHhh.',
-          '.hh...hh.',
-          '.hh....h.',
-          '.hh......',
-          '.hh......',
-          '.hh......',
+        g.stamp(hx - 2, hy - 3, [
+          '...hhhHHhhh...',
+          '..hhhhHHHhhh..',
+          '.hhhhhHHhhhhh.',
+          '.hhh......hhh.',
+          '.hhh.......hh.',
+          '.hhh.......h..',
+          '.hhh..........',
+          '.hhh..........',
+          '.hhh..........',
+          '..hh..........',
         ]);
         break;
       case 'slick':
-        g.stamp(hx - 1, hy - 2, [
-          '.hhhhHHh.',
-          '.hhHHhhh.',
-          '.hh......',
+        g.stamp(hx - 1, hy - 3, [
+          '..hhhhHHHhh..',
+          '.hhhHHHhhhhh.',
+          '.hhh....hhhh.',
+          '.hh..........',
+          '.h...........',
         ]);
         break;
       case 'mohawk':
-        g.stamp(hx - 1, hy - 5, [
-          '....H....',
-          '...hHh...',
-          '..hhHhh..',
-          '.hh.h.hh.',
-          '..hhHhh..',
-          '..hhhh...',
+        g.stamp(hx - 1, hy - 8, [
+          '.....H.......',
+          '....hHh......',
+          '...hhHhh.....',
+          '..hhhHhhh....',
+          '.hhh.h.hhh...',
+          '..hhhHhhh....',
+          '...hhhhh.....',
+          '...hhhh......',
         ]);
         break;
       case 'beehive':
-        g.stamp(hx - 1, hy - 5, [
-          '..hHHhh..',
-          '.hhHHHhh.',
-          '.hhhhhhh.',
-          '.ttttttt.',
-          '.hh...hh.',
-          '.h.......',
+        g.stamp(hx - 2, hy - 8, [
+          '...hhHHHhh....',
+          '..hhhHHHHhh...',
+          '.hhhhhHHhhhh..',
+          '.hhhhhhhhhhh..',
+          '.ttttttttttt..',
+          '.hhh.....hhh..',
+          '.hh.......hh..',
+          '.h............',
         ]);
         break;
       case 'curly':
-        g.stamp(hx - 2, hy - 3, [
-          '..hhHhh...',
-          '.hhHHHhh..',
-          '.hh...hhh.',
-          '.hh....hh.',
-          '.hh.......',
-          '.h........',
+        g.stamp(hx - 3, hy - 4, [
+          '...hhHHhh.....',
+          '..hhHHHHhh....',
+          '.hhhHhhHhhh...',
+          '.hhh....hhhh..',
+          '.hhh.....hhh..',
+          '.hhh......hh..',
+          '.hhh..........',
+          '..hh..........',
         ]);
         break;
       case 'beanie':
-        g.stamp(hx - 1, hy - 3, [
-          '..ttttt..',
-          '.tTTTTTt.',
-          '.ttttttt.',
-          '.bbbbbbb.',
+        g.stamp(hx - 1, hy - 4, [
+          '...tttttt....',
+          '..ttTTTTtt...',
+          '.tttttttttt..',
+          '.tttttttttt..',
+          '.bbbbbbbbbb..',
         ]);
         break;
       case 'cap':
-        g.stamp(hx - 1, hy - 2, [
-          '..kkkkk..',
-          '.kkkkkkk.',
-          '.kkkkbbbb',
+        g.stamp(hx - 1, hy - 3, [
+          '...kkkkkk....',
+          '..kkkkkkkk...',
+          '.kkkkkkkkkk..',
+          '.kkkkkbbbbbbb',
         ]);
         break;
       case 'bandana':
-        g.stamp(hx - 2, hy - 1, [
-          '..tttttttt',
-          '.ttttttttt',
-          'tt........',
-          't.........',
+        g.stamp(hx - 3, hy - 2, [
+          '...hhhhhhhhh.',
+          '..ttttttttttt',
+          '.tttttttttttt',
+          'tt...........',
+          't............',
         ]);
         break;
       case 'bald':
-        // Gleaming scalp highlight!
-        g.set(hx + 2, hy, 'w');
-        g.set(hx + 3, hy, 'w');
+        g.rect(hx + 3, hy, 4, 1, 'S');
+        g.rect(hx + 4, hy + 1, 2, 1, 'w');
         break;
     }
   }
 
-  // Expressive Pixel Eyes & Mouth (River City Ransom charm!)
-  if (glasses && !plastered) {
-    g.rect(hx + 3, hy + 2, 5, 2, 'k');
-    g.set(hx + 4, hy + 2, 'G'); // cyan lens glint
-    g.set(hx + 6, hy + 2, 'G');
-  } else if (expr === 'ko') {
-    g.set(hx + 4, hy + 2, 'k');
-    g.set(hx + 6, hy + 2, 'k');
-    g.set(hx + 5, hy + 3, 'k');
-    g.set(hx + 4, hy + 4, 'k');
-    g.set(hx + 6, hy + 4, 'k');
-  } else if (expr === 'panic' || expr === 'scream' || plastered) {
-    // Classic wide-eyed Griffin Dunne panic stare!
-    g.rect(hx + 4, hy + 2, 3, 3, 'w');
-    g.set(hx + 5, hy + 3, 'k');
+  // Expressive SNES Anime Eyes, Eyebrows, Nose Shadow & Mouth!
+  // Eyebrow
+  if (expr === 'fierce') {
+    g.rect(hx + 5, hy + 3, 5, 1, 'k');
+    g.set(hx + 9, hy + 4, 'k');
+  } else if (expr === 'panic' || expr === 'scream') {
+    g.rect(hx + 6, hy + 2, 4, 1, 'k');
   } else {
-    g.rect(hx + 4, hy + 2, 3, 2, 'w');
-    g.set(hx + 6, hy + 3, 'k');
-    if (expr === 'fierce') {
-      g.rect(hx + 3, hy + 1, 4, 1, 'k'); // furrowed brow
-    }
+    g.rect(hx + 6, hy + 3, 4, 1, 'k');
   }
 
-  // Pixel Mouth
-  if (expr === 'scream' || expr === 'hurt') {
-    g.rect(hx + 4, hy + 5, 3, 2, 'k');
-  } else if (expr === 'fierce') {
-    g.rect(hx + 4, hy + 5, 3, 1, 'w');
-  } else if (expr === 'smug') {
-    g.rect(hx + 4, hy + 5, 3, 1, 'k');
-    g.set(hx + 7, hy + 4, 'k');
+  // Eyes / Sunglasses
+  if (glasses && !plastered) {
+    g.rect(hx + 5, hy + 4, 7, 3, 'k');
+    g.rect(hx + 6, hy + 5, 2, 1, 'G');
+    g.rect(hx + 9, hy + 5, 2, 1, 'G');
+  } else if (expr === 'ko') {
+    g.set(hx + 6, hy + 4, 'k');
+    g.set(hx + 9, hy + 4, 'k');
+    g.set(hx + 7, hy + 5, 'k');
+    g.set(hx + 8, hy + 5, 'k');
+    g.set(hx + 6, hy + 6, 'k');
+    g.set(hx + 9, hy + 6, 'k');
+  } else if (expr === 'panic' || expr === 'scream' || plastered) {
+    g.rect(hx + 6, hy + 4, 4, 3, 'w');
+    g.rect(hx + 8, hy + 5, 2, 2, 'k');
+    g.set(hx + 8, hy + 5, 'w'); // crisp anime specular glint
   } else {
-    g.rect(hx + 5, hy + 5, 2, 1, 'k');
+    g.rect(hx + 6, hy + 4, 4, 2, 'w');
+    g.rect(hx + 8, hy + 4, 2, 2, 'k');
+    g.set(hx + 8, hy + 4, 'w');
+  }
+
+  // Subtle nose bridge shadow
+  g.set(hx + 9, hy + 7, 'd');
+
+  // Mouth
+  if (expr === 'scream' || expr === 'hurt') {
+    g.rect(hx + 6, hy + 8, 4, 3, 'k');
+    g.rect(hx + 7, hy + 8, 2, 1, 'w');
+  } else if (expr === 'fierce') {
+    g.rect(hx + 6, hy + 9, 4, 1, 'w');
+    g.set(hx + 5, hy + 9, 'k');
+  } else if (expr === 'smug') {
+    g.rect(hx + 6, hy + 9, 4, 1, 'k');
+    g.set(hx + 10, hy + 8, 'k');
+  } else {
+    g.rect(hx + 7, hy + 9, 3, 1, 'k');
   }
 }
 
@@ -672,72 +708,72 @@ export function getFighterSprite(spec: FighterSpriteSpec): HTMLCanvasElement | n
   const sk = POSE_TABLE[spec.pose] || POSE_TABLE.idle0;
   const g = new PixelGrid(SPRITE_W, SPRITE_H);
 
-  // 1. Back Arm
-  g.pixelLine(sk.bSh[0], sk.bSh[1], sk.bEl[0], sk.bEl[1], 'J', 2, 'J');
-  g.pixelLine(sk.bEl[0], sk.bEl[1], sk.bHd[0], sk.bHd[1], 'J', 2, 'J');
-  g.rect(sk.bHd[0] - 1, sk.bHd[1] - 1, 3, 3, 'd');
+  // 1. Back Arm (shaded)
+  g.limbSegment(sk.bSh[0], sk.bSh[1], sk.bEl[0], sk.bEl[1], 2.2, 'J', 'J');
+  g.limbSegment(sk.bEl[0], sk.bEl[1], sk.bHd[0], sk.bHd[1], 2.0, 'J', 'J');
+  g.rect(sk.bHd[0] - 2, sk.bHd[1] - 2, 4, 4, 'd');
+  g.rect(sk.bHd[0] - 1, sk.bHd[1] - 1, 2, 2, 's');
 
-  // 2. Back Leg + Shoe
-  g.pixelLine(sk.bHip[0], sk.bHip[1], sk.bKnee[0], sk.bKnee[1], 'P', 2, 'P');
-  g.pixelLine(sk.bKnee[0], sk.bKnee[1], sk.bFoot[0], sk.bFoot[1], 'P', 2, 'P');
-  g.rect(sk.bFoot[0] - 1, sk.bFoot[1], 4, 2, 'f');
-  g.set(sk.bFoot[0] + 2, sk.bFoot[1], 'F');
+  // 2. Back Leg + Detailed Sneaker with White Sole!
+  g.limbSegment(sk.bHip[0], sk.bHip[1], sk.bKnee[0], sk.bKnee[1], 2.7, 'P', 'P');
+  g.limbSegment(sk.bKnee[0], sk.bKnee[1], sk.bFoot[0], sk.bFoot[1], 2.4, 'P', 'P');
+  g.rect(sk.bFoot[0] - 2, sk.bFoot[1] - 1, 7, 3, 'f');
+  g.rect(sk.bFoot[0] - 2, sk.bFoot[1] + 2, 7, 1, 'F'); // sneaker sole
 
   // 3. Optional Trench Coat Tail (Horst, Kafka Doorman, Gunman)
   if (spec.hasCoat && !sk.horizontal) {
-    for (let cy = 0; cy < 7; cy++) {
-      g.rect(sk.torsoX - 1 - Math.floor(cy / 3), sk.torsoY + 8 + cy, 6, 1, cy % 2 === 0 ? 'J' : 'j');
+    for (let cy = 0; cy < 12; cy++) {
+      g.rect(sk.torsoX - 2 - Math.floor(cy / 4), sk.torsoY + 13 + cy, 10, 1, cy % 3 === 0 ? 'J' : 'j');
     }
   }
 
-  // 4. Front Leg + Shoe
-  g.pixelLine(sk.fHip[0], sk.fHip[1], sk.fKnee[0], sk.fKnee[1], 'p', 2, 'P');
-  g.pixelLine(sk.fKnee[0], sk.fKnee[1], sk.fFoot[0], sk.fFoot[1], 'p', 2, 'P');
-  g.rect(sk.fFoot[0] - 1, sk.fFoot[1], 4, 2, 'f');
-  g.set(sk.fFoot[0] + 2, sk.fFoot[1], 'F');
+  // 4. Front Leg + Detailed Sneaker!
+  g.limbSegment(sk.fHip[0], sk.fHip[1], sk.fKnee[0], sk.fKnee[1], 2.8, 'p', 'P', 'p');
+  g.limbSegment(sk.fKnee[0], sk.fKnee[1], sk.fFoot[0], sk.fFoot[1], 2.5, 'p', 'P');
+  g.rect(sk.fFoot[0] - 2, sk.fFoot[1] - 1, 7, 3, 'f');
+  g.rect(sk.fFoot[0] + 2, sk.fFoot[1] - 1, 2, 1, 'F');
+  g.rect(sk.fFoot[0] - 2, sk.fFoot[1] + 2, 7, 1, 'w'); // crisp white shoe sole!
 
-  // 5. Sculpted Pixel Torso (jacket, 3-tone shade, popped collar shirt V, belt + buckle, tie, rim-light!)
+  // 5. Sculpted 16-Bit SNES Torso (4-tone jacket, popped shirt collar, red tie with highlight, belt + buckle, neon rim!)
   if (sk.horizontal) {
-    // KO'd flat torso
-    g.rect(sk.torsoX, sk.torsoY, 8, 5, 'j');
-    g.rect(sk.torsoX + 1, sk.torsoY + 1, 5, 2, 'c');
-    g.rect(sk.torsoX + 6, sk.torsoY, 2, 5, 'k');
+    g.rect(sk.torsoX, sk.torsoY, 13, 8, 'j');
+    g.rect(sk.torsoX + 2, sk.torsoY + 2, 8, 3, 'c');
+    g.rect(sk.torsoX + 10, sk.torsoY, 3, 8, 'k');
   } else {
-    for (let row = 0; row < 10; row++) {
-      const shift = Math.round(((9 - row) / 9) * sk.torsoLean);
+    for (let row = 0; row < 16; row++) {
+      const shift = Math.round(((15 - row) / 15) * sk.torsoLean);
       const tx = sk.torsoX + shift;
       const ty = sk.torsoY + row;
-      const w = row < 3 ? 8 : row < 7 ? 7 : 6;
-      // Shaded back half + lit front half
-      g.rect(tx, ty, 3, 1, 'J');
-      g.rect(tx + 3, ty, w - 3, 1, 'j');
-      // Shirt V-insert down chest
-      if (row >= 0 && row <= 6) {
-        const vw = Math.max(1, 3 - Math.floor(row / 3));
-        g.rect(tx + 4, ty, vw, 1, 'c');
+      const w = row < 5 ? 13 : row < 11 ? 11 : 10;
+      g.rect(tx, ty, 4, 1, 'J');
+      g.rect(tx + 4, ty, w - 4, 1, 'j');
+      // Shirt V-insert + popped white collar
+      if (row <= 10) {
+        const vw = Math.max(2, 5 - Math.floor(row / 3));
+        g.rect(tx + 6, ty, vw, 1, 'c');
       }
-      // Jacket trim + Akira rim highlight along front edge
-      if (row >= 1 && row <= 7) {
+      // Jacket lapel trim + Akira neon rim highlight on leading edge!
+      if (row >= 1 && row <= 13) {
         g.set(tx + w - 1, ty, 't');
-        if (row % 2 === 1) g.set(tx + w, ty, 'R');
+        if (row <= 11) g.set(tx + w, ty, 'R');
       }
     }
-    // Belt + gold buckle
-    g.rect(sk.torsoX, sk.torsoY + 8, 6, 2, 'k');
-    g.rect(sk.torsoX + 3, sk.torsoY + 8, 2, 1, 'b');
+    // Leather belt + metallic buckle
+    g.rect(sk.torsoX, sk.torsoY + 13, 10, 3, 'k');
+    g.rect(sk.torsoX + 5, sk.torsoY + 13, 3, 2, 'b');
 
     // Paul's iconic loosened swinging red tie!
     if (spec.palette.tieColor) {
-      const tieX = sk.torsoX + 5 + Math.round(sk.torsoLean * 0.7);
-      for (let ty = 0; ty < 6; ty++) {
-        const sway = Math.round((ty / 5) * sk.tieShift);
-        g.set(tieX + sway, sk.torsoY + 1 + ty, 'r');
+      const tieX = sk.torsoX + 8 + Math.round(sk.torsoLean * 0.7);
+      for (let ty = 0; ty < 11; ty++) {
+        const sway = Math.round((ty / 10) * sk.tieShift);
+        g.rect(tieX + sway, sk.torsoY + 2 + ty, ty > 7 ? 2 : 2, 1, 'r');
       }
     }
   }
 
-  // 6. Sculpted Pixel Head + Hair + Face Expression!
-  drawPixelHeadOnGrid(
+  // 6. High-Detail SNES Head + Hair + Expression!
+  drawSNESHeadOnGrid(
     g,
     sk.headX,
     sk.headY,
@@ -748,55 +784,41 @@ export function getFighterSprite(spec: FighterSpriteSpec): HTMLCanvasElement | n
     spec.plastered
   );
 
-  // 7. Front Arm + Fist
-  g.pixelLine(sk.fSh[0], sk.fSh[1], sk.fEl[0], sk.fEl[1], 'j', 2, 'J');
-  g.pixelLine(sk.fEl[0], sk.fEl[1], sk.fHd[0], sk.fHd[1], 'j', 2, 'J');
-  g.rect(sk.fHd[0] - 1, sk.fHd[1] - 1, 3, 3, 's');
-  g.set(sk.fHd[0] - 1, sk.fHd[1] + 1, 'd');
+  // 7. Front Arm + Shaded Fist (with shirt cuff!)
+  g.limbSegment(sk.fSh[0], sk.fSh[1], sk.fEl[0], sk.fEl[1], 2.4, 'j', 'J');
+  g.limbSegment(sk.fEl[0], sk.fEl[1], sk.fHd[0], sk.fHd[1], 2.1, 'j', 'J');
+  g.rect(sk.fHd[0] - 2, sk.fHd[1] - 2, 5, 4, 's');
+  g.rect(sk.fHd[0] - 2, sk.fHd[1] + 1, 4, 1, 'd');
+  g.set(sk.fHd[0] + 1, sk.fHd[1] - 2, 'S'); // knuckle highlight!
 
-  // Optional Buzzing Electric Hair Clippers for Mohawk Night punks!
+  // Buzzing Electric Hair Clippers for Mohawk Night punks
   if (spec.hasClippers && !spec.plastered) {
-    const cx = sk.fHd[0] + 1;
-    const cy = sk.fHd[1] - 1;
-    g.rect(cx, cy, 4, 3, 'k');
-    g.rect(cx + 1, cy + 1, 2, 1, 't');
-    g.rect(cx + 4, cy, 2, 3, 'w');
+    const cx = sk.fHd[0] + 2;
+    const cy = sk.fHd[1] - 2;
+    g.rect(cx, cy, 6, 4, 'k');
+    g.rect(cx + 1, cy + 1, 3, 2, 't');
+    g.rect(cx + 6, cy, 3, 4, 'w');
     if (spec.sparkPhase === 1) {
-      g.set(cx + 5, cy - 1, 'G');
-      g.set(cx + 5, cy + 3, 'G');
+      g.rect(cx + 8, cy - 2, 2, 2, 'G');
+      g.rect(cx + 8, cy + 4, 2, 2, 'G');
     }
   }
 
-  // Apply crisp 1px #090a14 NES/SNES outline!
+  // Crisp 1px 16-bit dark outline
   g.applyOutline('O');
 
   const pal = spec.palette;
   const colorMap: Record<string, string> = spec.flashWhite
     ? {
-        O: '#ffae34',
-        s: '#ffffff',
-        d: '#ffe8cc',
-        h: '#ffffff',
-        H: '#ffffff',
-        w: '#ffffff',
-        k: '#ffffff',
-        c: '#ffffff',
-        j: '#ffffff',
-        J: '#ffe8cc',
-        t: '#ffffff',
-        T: '#ffffff',
-        r: '#ffffff',
-        b: '#ffffff',
-        p: '#ffffff',
-        P: '#ffe8cc',
-        f: '#ffffff',
-        F: '#ffffff',
-        G: '#ffffff',
-        R: '#ffffff',
+        O: '#ffae34', s: '#ffffff', S: '#ffffff', d: '#ffe8cc', h: '#ffffff', H: '#ffffff',
+        w: '#ffffff', k: '#ffffff', c: '#ffffff', j: '#ffffff', J: '#ffe8cc', t: '#ffffff',
+        T: '#ffffff', r: '#ffffff', b: '#ffffff', p: '#ffffff', P: '#ffe8cc', f: '#ffffff',
+        F: '#ffffff', G: '#ffffff', R: '#ffffff',
       }
     : {
         O: '#090a14',
         s: pal.skin,
+        S: tintHex(pal.skin, 0.25),
         d: pal.skinShade,
         h: pal.hair,
         H: pal.hairHi,
@@ -812,7 +834,7 @@ export function getFighterSprite(spec: FighterSpriteSpec): HTMLCanvasElement | n
         p: pal.pants,
         P: pal.pantsShade,
         f: pal.shoes,
-        F: tintHex(pal.shoes, 0.3),
+        F: tintHex(pal.shoes, 0.35),
         G: '#2cf2ff',
         R: pal.rimTint,
       };
@@ -826,8 +848,8 @@ export function getFighterSprite(spec: FighterSpriteSpec): HTMLCanvasElement | n
 }
 
 /**
- * 32×32 Animated Ninja Gaiden / River City Ransom Character Bust Portraits!
- * Supports blinking eyes and real lip-sync mouth frames!
+ * 48×48 SNES / Snatcher-Style Anime Character Bust Portraits!
+ * Real expressive shaded anime eyes, hair bangs, blinking, and lip-sync mouth frames!
  */
 interface PortraitLook {
   skin: string;
@@ -846,22 +868,22 @@ interface PortraitLook {
 
 const PORTRAIT_LOOKS: Record<PortraitId, PortraitLook> = {
   paul: {
-    skin: '#f6c8a8', skinShade: '#d59a78', hair: '#4a2b1c', hairHi: '#784a32',
+    skin: '#f6c8a8', skinShade: '#d59a78', hair: '#4a2b1c', hairHi: '#855338',
     hairStyle: 'parted', shirt: '#eef3ff', jacket: '#252b44', jacketTrim: '#3d466b',
     tie: '#e6224d', bgTint: '#121833',
   },
   marcy: {
-    skin: '#f7ceb4', skinShade: '#d8a384', hair: '#c79652', hairHi: '#f0cb84',
+    skin: '#f7ceb4', skinShade: '#d8a384', hair: '#c79652', hairHi: '#f5d48c',
     hairStyle: 'curly', shirt: '#1c1824', jacket: '#2b1e36', jacketTrim: '#ff70a6',
     bgTint: '#2b1026', lipstick: '#e83b68',
   },
   kiki: {
-    skin: '#f4c6a8', skinShade: '#d2987a', hair: '#151521', hairHi: '#3a3c5c',
+    skin: '#f4c6a8', skinShade: '#d2987a', hair: '#151521', hairHi: '#42466e',
     hairStyle: 'bob', shirt: '#f2f2f8', jacket: '#1b1724', jacketTrim: '#2cf2ff',
     bgTint: '#0d222e', lipstick: '#ff2e88',
   },
   horst: {
-    skin: '#f0c4a4', skinShade: '#cf9877', hair: '#221b18', hairHi: '#4a3d38',
+    skin: '#f0c4a4', skinShade: '#cf9877', hair: '#221b18', hairHi: '#52443e',
     hairStyle: 'slick', shirt: '#14151e', jacket: '#1e1922', jacketTrim: '#ffae34',
     glasses: true, bgTint: '#261a10',
   },
@@ -876,17 +898,17 @@ const PORTRAIT_LOOKS: Record<PortraitId, PortraitLook> = {
     bgTint: '#1b2236',
   },
   julie: {
-    skin: '#f7ccb0', skinShade: '#d6a082', hair: '#f4d36c', hairHi: '#fff0ad',
+    skin: '#f7ccb0', skinShade: '#d6a082', hair: '#f4d36c', hairHi: '#fff4bd',
     hairStyle: 'beehive', shirt: '#ff96bd', jacket: '#d63e7a', jacketTrim: '#ffffff',
     bgTint: '#301024', lipstick: '#ff2e88',
   },
   gail: {
-    skin: '#f5c6a8', skinShade: '#d29b7c', hair: '#c94a24', hairHi: '#f0764a',
+    skin: '#f5c6a8', skinShade: '#d29b7c', hair: '#c94a24', hairHi: '#f28055',
     hairStyle: 'curly', shirt: '#eef8ff', jacket: '#3098d8', jacketTrim: '#ffffff',
     bgTint: '#102842', lipstick: '#d62848',
   },
   mohawk_queen: {
-    skin: '#f7c8ae', skinShade: '#d59a7d', hair: '#ff1f9b', hairHi: '#ff85c8',
+    skin: '#f7c8ae', skinShade: '#d59a7d', hair: '#ff1f9b', hairHi: '#ff94d0',
     hairStyle: 'mohawk', shirt: '#1d0d26', jacket: '#290e38', jacketTrim: '#00f0ff',
     bgTint: '#240b30', lipstick: '#ff1f9b',
   },
@@ -896,12 +918,12 @@ const PORTRAIT_LOOKS: Record<PortraitId, PortraitLook> = {
     glasses: true, bgTint: '#0e1628',
   },
   june: {
-    skin: '#ecd0be', skinShade: '#c4a08b', hair: '#3a2c38', hairHi: '#6b5369',
+    skin: '#ecd0be', skinShade: '#c4a08b', hair: '#3a2c38', hairHi: '#755c73',
     hairStyle: 'bob', shirt: '#d6dce8', jacket: '#4d3a4f', jacketTrim: '#ffae34',
     bgTint: '#241422', lipstick: '#c93858',
   },
   lloyd: {
-    skin: '#f0c4a4', skinShade: '#c99374', hair: '#6b5542', hairHi: '#967c66',
+    skin: '#f0c4a4', skinShade: '#c99374', hair: '#6b5542', hairHi: '#a3876f',
     hairStyle: 'parted', shirt: '#d8f0e0', jacket: '#3a4252', jacketTrim: '#46ff8a',
     glasses: true, tie: '#2f6e52', bgTint: '#0d2419',
   },
@@ -929,192 +951,188 @@ export function getPortraitSprite(
   if (cached) return cached;
 
   const look = PORTRAIT_LOOKS[id] || PORTRAIT_LOOKS.paul;
-  const g = new PixelGrid(32, 32);
+  const g = new PixelGrid(48, 48);
 
-  // Subtle 8-bit dithered portrait background
-  for (let y = 0; y < 32; y++) {
-    for (let x = 0; x < 32; x++) {
-      g.set(x, y, (x + y) % 4 === 0 ? 'B' : 'A');
+  // Diagonal dramatic SNES neon-noir portrait backdrop
+  for (let y = 0; y < 48; y++) {
+    for (let x = 0; x < 48; x++) {
+      g.set(x, y, (x + y) % 6 < 2 ? 'B' : 'A');
     }
   }
 
-  // Shoulders & Jacket (y = 22..31)
-  g.rect(4, 24, 24, 8, 'j');
-  g.rect(4, 24, 6, 8, 'J');
-  g.rect(22, 24, 6, 8, 'J');
-  g.rect(6, 23, 20, 2, 'j');
-  // Shirt V + Collar
-  g.rect(11, 23, 10, 9, 'c');
-  g.rect(12, 22, 8, 2, 'd'); // neck
-  g.rect(13, 21, 6, 2, 's');
-  // Jacket lapels
-  g.rect(9, 24, 2, 8, 't');
-  g.rect(21, 24, 2, 8, 't');
-  // Tie if present
+  // Shoulders & Sculpted Jacket (y = 35..47)
+  g.rect(6, 37, 36, 11, 'j');
+  g.rect(6, 37, 10, 11, 'J');
+  g.rect(32, 37, 10, 11, 'J');
+  g.rect(9, 35, 30, 3, 'j');
+  // Shirt collar & neck with anime cel shadow
+  g.rect(17, 35, 14, 13, 'c');
+  g.rect(19, 32, 10, 4, 'd');
+  g.rect(21, 31, 6, 3, 's');
+  // Crisp lapels
+  g.rect(14, 36, 3, 12, 't');
+  g.rect(31, 36, 3, 12, 't');
   if (look.tie) {
-    g.rect(15, 24, 2, 8, 'r');
-    g.rect(14, 24, 4, 2, 'r');
+    g.rect(22, 36, 4, 12, 'r');
+    g.rect(21, 36, 6, 3, 'r');
+    g.rect(23, 39, 1, 8, 'L');
   }
 
-  // Back hair layer for curly/bob/beehive
+  // Back hair silhouettes
   if (look.hairStyle === 'curly' && !mohawkCut) {
-    g.rect(6, 7, 20, 17, 'h');
-    g.rect(5, 10, 22, 12, 'h');
-    g.rect(7, 6, 18, 3, 'H');
+    g.rect(9, 10, 30, 26, 'h');
+    g.rect(7, 15, 34, 19, 'h');
+    g.rect(11, 8, 26, 5, 'H');
   } else if (look.hairStyle === 'bob' && !mohawkCut) {
-    g.rect(7, 7, 18, 16, 'h');
-    g.rect(6, 10, 20, 12, 'h');
+    g.rect(10, 10, 28, 25, 'h');
+    g.rect(8, 15, 32, 18, 'h');
   } else if (look.hairStyle === 'beehive' && !mohawkCut) {
-    g.rect(8, 2, 16, 12, 'h');
-    g.rect(10, 1, 12, 3, 'H');
-    g.rect(7, 8, 18, 2, 't'); // pink ribbon
-    g.rect(7, 10, 18, 12, 'h');
+    g.rect(12, 3, 24, 18, 'h');
+    g.rect(15, 2, 18, 4, 'H');
+    g.rect(11, 13, 26, 3, 't');
+    g.rect(11, 16, 26, 18, 'h');
   }
 
-  // Sculpted 14x15 Pixel Face (x=9..22, y=8..22)
-  g.rect(9, 9, 14, 12, 's');
-  g.rect(10, 8, 12, 14, 's');
-  g.rect(11, 21, 10, 2, 's');
-  // 3-tone cheek / chin shading
-  g.rect(9, 10, 2, 10, 'd');
-  g.rect(10, 19, 3, 2, 'd');
-  g.rect(11, 21, 10, 1, 'd');
+  // Sculpted SNES Anime Face (x=14..33, y=12..33)
+  g.rect(14, 14, 20, 16, 's');
+  g.rect(15, 12, 18, 20, 's');
+  g.rect(17, 31, 14, 3, 's');
+  g.rect(19, 33, 10, 1, 'd');
+  // 3-tone cheek, temple & jawline shadows + bright nose/cheekbone highlight!
+  g.rect(14, 15, 3, 14, 'd');
+  g.rect(15, 28, 4, 3, 'd');
+  g.rect(28, 17, 3, 7, 'S');
   // Ears
-  g.rect(8, 13, 1, 4, 'd');
-  g.rect(23, 13, 1, 4, 's');
+  g.rect(12, 20, 2, 6, 'd');
+  g.rect(34, 20, 2, 6, 's');
 
-  // Front Hair / Hat Layer
+  // Front Hair / Hat Layer with SNES hair highlights
   if (mohawkCut && !plastered) {
-    g.rect(14, 3, 4, 6, 'h');
-    g.rect(15, 2, 2, 3, 'H');
-    g.rect(9, 8, 5, 2, 'd'); // shaved scalp sides!
-    g.rect(18, 8, 5, 2, 'd');
+    g.rect(21, 4, 6, 9, 'h');
+    g.rect(22, 3, 4, 4, 'H');
+    g.rect(14, 12, 7, 3, 'd');
+    g.rect(27, 12, 7, 3, 'd');
   } else {
     switch (look.hairStyle) {
       case 'parted':
-        g.rect(8, 5, 16, 5, 'h');
-        g.rect(10, 4, 12, 2, 'h');
-        g.rect(11, 5, 7, 2, 'H');
-        g.rect(8, 9, 2, 5, 'h');
-        g.rect(22, 9, 2, 4, 'h');
+        g.rect(12, 8, 24, 7, 'h');
+        g.rect(15, 6, 18, 3, 'h');
+        g.rect(16, 8, 11, 2, 'H');
+        g.rect(12, 14, 3, 7, 'h');
+        g.rect(33, 14, 3, 6, 'h');
         break;
       case 'slick':
-        g.rect(8, 5, 16, 4, 'h');
-        g.rect(10, 4, 12, 2, 'H');
-        g.rect(8, 9, 2, 4, 'h');
-        g.rect(22, 9, 2, 4, 'h');
+        g.rect(12, 8, 24, 6, 'h');
+        g.rect(15, 6, 18, 3, 'H');
+        g.rect(12, 13, 3, 6, 'h');
+        g.rect(33, 13, 3, 6, 'h');
         break;
       case 'bob':
-        g.rect(8, 5, 16, 4, 'h');
-        g.rect(10, 6, 12, 2, 'H');
-        g.rect(8, 9, 2, 11, 'h');
-        g.rect(22, 9, 2, 11, 'h');
+        g.rect(12, 8, 24, 6, 'h');
+        g.rect(15, 9, 18, 2, 'H');
+        g.rect(12, 14, 3, 17, 'h');
+        g.rect(33, 14, 3, 17, 'h');
         break;
       case 'curly':
-        g.rect(8, 5, 16, 4, 'h');
-        g.rect(10, 6, 4, 2, 'H');
-        g.rect(18, 6, 4, 2, 'H');
+        g.rect(12, 8, 24, 6, 'h');
+        g.rect(15, 9, 6, 2, 'H');
+        g.rect(27, 9, 6, 2, 'H');
         break;
       case 'mohawk':
-        g.rect(13, 1, 6, 8, 'h');
-        g.rect(14, 0, 4, 4, 'H');
-        g.rect(11, 4, 2, 4, 'h');
-        g.rect(19, 4, 2, 4, 'h');
+        g.rect(20, 1, 8, 12, 'h');
+        g.rect(22, 0, 4, 6, 'H');
+        g.rect(17, 6, 3, 6, 'h');
+        g.rect(28, 6, 3, 6, 'h');
         break;
       case 'beanie':
-        g.rect(8, 4, 16, 5, 'r');
-        g.rect(10, 3, 12, 2, 'r');
-        g.rect(8, 8, 16, 2, 'b'); // gold cuff
+        g.rect(12, 6, 24, 7, 'r');
+        g.rect(15, 4, 18, 3, 'r');
+        g.rect(12, 12, 24, 3, 'b');
         break;
       case 'cap':
-        g.rect(8, 4, 16, 4, 'k');
-        g.rect(7, 8, 18, 2, 'b'); // cabbie visor
+        g.rect(12, 6, 24, 6, 'k');
+        g.rect(10, 12, 28, 3, 'b');
         break;
       case 'bandana':
-        g.rect(8, 7, 16, 3, 'r');
-        g.rect(10, 5, 12, 2, 'h');
+        g.rect(12, 11, 24, 4, 'r');
+        g.rect(15, 8, 18, 3, 'h');
         break;
       case 'bald':
-        g.rect(11, 7, 10, 2, 's');
-        g.rect(13, 8, 4, 1, 'w'); // dome gleam
+        g.rect(16, 10, 16, 3, 's');
+        g.rect(20, 11, 6, 2, 'w');
         break;
       case 'beehive':
-        g.rect(9, 7, 14, 2, 't');
+        g.rect(13, 11, 22, 3, 't');
         break;
     }
   }
 
-  // Eyebrows
-  g.rect(11, 11, 4, 1, 'k');
-  g.rect(17, 11, 4, 1, 'k');
+  // Expressive Eyebrows
+  g.rect(16, 17, 6, 1, 'k');
+  g.rect(26, 17, 6, 1, 'k');
 
-  // Animated Eyes (with blink & glasses!)
+  // Detailed Anime/SNES Eyes (with glint & blink!)
   if (look.glasses && !plastered) {
-    g.rect(10, 12, 6, 4, 'k');
-    g.rect(16, 12, 6, 4, 'k');
-    g.rect(15, 13, 2, 1, 'k');
-    g.rect(11, 13, 2, 1, 'G');
-    g.rect(17, 13, 2, 1, 'G');
+    g.rect(15, 19, 9, 5, 'k');
+    g.rect(24, 19, 9, 5, 'k');
+    g.rect(22, 20, 4, 2, 'k');
+    g.rect(17, 20, 3, 2, 'G');
+    g.rect(26, 20, 3, 2, 'G');
   } else if (blink) {
-    g.rect(11, 14, 4, 1, 'k');
-    g.rect(17, 14, 4, 1, 'k');
+    g.rect(16, 21, 6, 2, 'k');
+    g.rect(26, 21, 6, 2, 'k');
   } else if (mouth === 'shock' || plastered) {
-    // Huge panicked Paul Hackett eyes!
-    g.rect(11, 12, 4, 4, 'w');
-    g.rect(17, 12, 4, 4, 'w');
-    g.rect(12, 13, 2, 2, 'k');
-    g.rect(18, 13, 2, 2, 'k');
+    g.rect(16, 19, 6, 5, 'w');
+    g.rect(26, 19, 6, 5, 'w');
+    g.rect(18, 20, 3, 3, 'k');
+    g.rect(28, 20, 3, 3, 'k');
+    g.set(18, 20, 'w');
+    g.set(28, 20, 'w');
   } else {
-    g.rect(11, 13, 4, 3, 'w');
-    g.rect(17, 13, 4, 3, 'w');
-    g.rect(13, 14, 2, 2, 'k');
-    g.rect(19, 14, 2, 2, 'k');
+    g.rect(16, 19, 6, 4, 'w');
+    g.rect(26, 19, 6, 4, 'w');
+    g.rect(16, 19, 6, 1, 'k'); // upper lash
+    g.rect(26, 19, 6, 1, 'k');
+    g.rect(18, 20, 3, 3, 'k');
+    g.rect(28, 20, 3, 3, 'k');
+    g.set(18, 20, 'w'); // anime eye catchlight!
+    g.set(28, 20, 'w');
   }
 
-  // Pixel Nose Shadow
-  g.rect(15, 16, 2, 1, 'd');
+  // Sculpted Nose
+  g.rect(23, 23, 2, 3, 'd');
+  g.set(24, 24, 'S');
 
-  // Animated Lip-Synced Mouth!
+  // Lip-Synced Mouth
   const lip = look.lipstick ? 'L' : 'k';
   if (mouth === 'open') {
-    g.rect(13, 18, 6, 3, 'k');
-    g.rect(14, 18, 4, 1, 'w'); // teeth
-    g.rect(14, 20, 4, 1, lip);
+    g.rect(20, 28, 8, 4, 'k');
+    g.rect(21, 28, 6, 1, 'w');
+    g.rect(21, 31, 6, 1, lip);
   } else if (mouth === 'half') {
-    g.rect(13, 18, 6, 2, 'k');
-    g.rect(14, 19, 4, 1, lip);
+    g.rect(20, 28, 8, 3, 'k');
+    g.rect(21, 30, 6, 1, lip);
   } else if (mouth === 'shock') {
-    g.rect(14, 18, 4, 3, 'k');
+    g.rect(21, 28, 6, 4, 'k');
   } else if (mouth === 'smug') {
-    g.rect(13, 19, 5, 1, lip);
-    g.set(18, 18, lip);
+    g.rect(20, 29, 7, 1, lip);
+    g.rect(27, 28, 2, 1, lip);
   } else {
-    g.rect(13, 19, 6, 1, lip);
+    g.rect(20, 29, 8, 2, lip);
   }
 
   const colors: Record<string, string> = plastered
     ? {
-        A: '#161b2e',
-        B: '#1f2640',
-        s: '#edf2fa',
-        d: '#c6d2e6',
-        h: '#dce4f2',
-        H: '#ffffff',
-        w: '#ffffff',
-        k: '#090a14',
-        c: '#f7f9ff',
-        j: '#e2eaf7',
-        J: '#bcc8de',
-        t: '#ffffff',
-        r: '#d0d9eb',
-        b: '#d0d9eb',
-        G: '#2cf2ff',
-        L: '#c6d2e6',
+        A: '#161b2e', B: '#1f2640', s: '#edf2fa', S: '#ffffff', d: '#c6d2e6',
+        h: '#dce4f2', H: '#ffffff', w: '#ffffff', k: '#090a14', c: '#f7f9ff',
+        j: '#e2eaf7', J: '#bcc8de', t: '#ffffff', r: '#d0d9eb', b: '#d0d9eb',
+        G: '#2cf2ff', L: '#c6d2e6',
       }
     : {
         A: look.bgTint,
-        B: tintHex(look.bgTint, 0.08),
+        B: tintHex(look.bgTint, 0.1),
         s: look.skin,
+        S: tintHex(look.skin, 0.25),
         d: look.skinShade,
         h: look.hair,
         H: look.hairHi,
@@ -1138,9 +1156,6 @@ export function getPortraitSprite(
   return canvas;
 }
 
-/**
- * Draw a crisp 32×32 animated pixel bust portrait at (x, y) with integer pixel scaling!
- */
 export function drawPixelPortrait(
   ctx: CanvasRenderingContext2D,
   id: PortraitId,
@@ -1167,9 +1182,6 @@ export function drawPixelPortrait(
   ctx.imageSmoothingEnabled = prev;
 }
 
-/**
- * Crisp 8-bit Pixel-Art Vehicles (Checker Cab & Mister Softee Truck)!
- */
 export function getVehicleSprite(kind: 'checker_cab' | 'mister_softee', wheelFrame: number, windowOpen = false): HTMLCanvasElement | null {
   const key = `${kind}|${wheelFrame % 2}|${windowOpen ? 1 : 0}`;
   const cached = vehicleCache.get(key);
@@ -1177,32 +1189,24 @@ export function getVehicleSprite(kind: 'checker_cab' | 'mister_softee', wheelFra
 
   if (kind === 'checker_cab') {
     const g = new PixelGrid(60, 28);
-    // Roof TAXI light
     g.rect(25, 1, 10, 3, 'L');
-    // Cabin roof
     g.rect(14, 4, 30, 8, 'Y');
     g.rect(16, 4, 26, 2, 'y');
-    // Windows
     g.rect(16, 6, 11, 5, 'W');
     g.rect(29, 6, 12, 5, 'W');
     g.rect(17, 7, 4, 1, 'G');
     g.rect(30, 7, 4, 1, 'G');
-    // Body
     g.rect(3, 12, 54, 11, 'Y');
     g.rect(3, 12, 54, 2, 'y');
     g.rect(3, 21, 54, 2, 'D');
-    // Iconic Black & White Checker Strip!
     for (let x = 5; x < 54; x += 4) {
       g.rect(x, 16, 2, 2, 'k');
       g.rect(x + 2, 16, 2, 2, 'w');
     }
-    // Headlight & Akira Red Taillight
     g.rect(55, 14, 3, 4, 'L');
     g.rect(2, 14, 3, 5, 'R');
-    // Bumpers
     g.rect(1, 20, 4, 2, 'S');
     g.rect(55, 20, 4, 2, 'S');
-    // Pixel Wheels
     for (const wx of [13, 45]) {
       g.rect(wx - 4, 19, 8, 8, 'k');
       g.rect(wx - 2, 21, 4, 4, 'S');
@@ -1210,58 +1214,37 @@ export function getVehicleSprite(kind: 'checker_cab' | 'mister_softee', wheelFra
     }
     g.applyOutline('O');
     const c = g.toCanvas({
-      O: '#090a14',
-      Y: '#f5be18',
-      y: '#ffe066',
-      D: '#c79010',
-      W: '#1c2b48',
-      G: '#6ee7ff',
-      k: '#11121a',
-      w: '#ffffff',
-      L: '#fff7c2',
-      R: '#ff1e4d',
-      S: '#aebbd6',
+      O: '#090a14', Y: '#f5be18', y: '#ffe066', D: '#c79010', W: '#1c2b48',
+      G: '#6ee7ff', k: '#11121a', w: '#ffffff', L: '#fff7c2', R: '#ff1e4d', S: '#aebbd6',
     });
     if (c) vehicleCache.set(key, c);
     return c;
   }
 
-  // MISTER SOFTEE ICE CREAM TRUCK (74×48 pixels -> 148×96 at 2×)!
   const g = new PixelGrid(74, 48);
-  // Roof giant swirling soft-serve ice cream cone!
   g.rect(29, 1, 6, 3, 'w');
   g.rect(27, 4, 10, 4, 'w');
-  g.rect(28, 8, 8, 4, 'C'); // waffle cone
-  // Flashing roof beacon
+  g.rect(28, 8, 8, 4, 'C');
   g.rect(50, 8, 4, 4, wheelFrame % 2 === 0 ? 'P' : 'G');
-  // Upper cream-white body
   g.rect(3, 12, 68, 17, 'w');
   g.rect(3, 12, 68, 2, 'S');
-  // Red stripe trim
   g.rect(3, 28, 68, 2, 'R');
-  // Lower royal-blue Mister Softee body
   g.rect(3, 30, 68, 12, 'B');
   g.rect(3, 39, 68, 3, 'b');
-  // Side logo badge
   g.rect(14, 33, 34, 5, 'w');
   g.rect(16, 34, 30, 1, 'B');
   g.rect(16, 36, 24, 1, 'R');
-  // Windshield
   g.rect(56, 15, 13, 11, 'W');
   g.rect(58, 16, 5, 2, 'G');
-  // Service window (glows bright emerald when OPEN for bagel throws!)
   g.rect(15, 15, 28, 11, windowOpen ? 'E' : 'W');
   if (windowOpen) {
     g.rect(17, 17, 24, 7, 'k');
-    // Angry pixel Gail peering out the open window!
     g.rect(26, 17, 6, 4, 'H');
     g.rect(27, 19, 4, 4, 'F');
     g.set(29, 20, 'k');
   }
-  // Headlights & Taillights
   g.rect(69, 32, 3, 5, 'L');
   g.rect(2, 32, 3, 6, 'R');
-  // Wheels
   for (const wx of [16, 57]) {
     g.rect(wx - 4, 38, 9, 9, 'k');
     g.rect(wx - 2, 40, 5, 5, 'S');
@@ -1269,29 +1252,14 @@ export function getVehicleSprite(kind: 'checker_cab' | 'mister_softee', wheelFra
   }
   g.applyOutline('O');
   const c = g.toCanvas({
-    O: '#090a14',
-    w: '#f4f8ff',
-    S: '#cfdcf0',
-    C: '#e8a854',
-    R: '#e62e4d',
-    B: '#1e6ec8',
-    b: '#124685',
-    W: '#1b3556',
-    E: '#46ff8a',
-    G: '#2cf2ff',
-    P: '#ff2e88',
-    H: '#c94a24',
-    F: '#f5c6a8',
-    L: '#fff9d6',
-    k: '#11121a',
+    O: '#090a14', w: '#f4f8ff', S: '#cfdcf0', C: '#e8a854', R: '#e62e4d',
+    B: '#1e6ec8', b: '#124685', W: '#1b3556', E: '#46ff8a', G: '#2cf2ff',
+    P: '#ff2e88', H: '#c94a24', F: '#f5c6a8', L: '#fff9d6', k: '#11121a',
   });
   if (c) vehicleCache.set(key, c);
   return c;
 }
 
-/**
- * Crisp 8-Bit Pixel-Art Props & Pickups!
- */
 export function getPropSprite(kind: string, animFrame = 0): HTMLCanvasElement | null {
   const key = `${kind}|${kind === 'flame_barrel' ? animFrame % 2 : 0}`;
   const cached = propCache.get(key);
@@ -1299,247 +1267,77 @@ export function getPropSprite(kind: string, animFrame = 0): HTMLCanvasElement | 
 
   const patterns: Record<string, { rows: string[]; colors: Record<string, string> }> = {
     plaster_bagel: {
-      rows: [
-        '..OOOOO..',
-        '.OwwwwwO.',
-        'OwwSSSwwO',
-        'OwS.O.SwO',
-        'OwwSSSwwO',
-        '.OwwwwwO.',
-        '..OOOOO..',
-      ],
+      rows: ['..OOOOO..', '.OwwwwwO.', 'OwwSSSwwO', 'OwS.O.SwO', 'OwwSSSwwO', '.OwwwwwO.', '..OOOOO..'],
       colors: { O: '#090a14', w: '#f5f9ff', S: '#cbd8eb' },
     },
     bagel_food: {
-      rows: [
-        '..OOOOO..',
-        '.ObbBbbO.',
-        'ObBwwwBbO',
-        'Obw.O.wbO',
-        'ObBwwwBbO',
-        '.ObbBbbO.',
-        '..OOOOO..',
-      ],
+      rows: ['..OOOOO..', '.ObbBbbO.', 'ObBwwwBbO', 'Obw.O.wbO', 'ObBwwwBbO', '.ObbBbbO.', '..OOOOO..'],
       colors: { O: '#090a14', b: '#d89a4a', B: '#f2c178', w: '#ffffff' },
     },
     scream_sculpture: {
       rows: [
-        '...OOOO...',
-        '..OwwwwO..',
-        '.OwOwwOwO.',
-        '.OwwSSwwO.',
-        'OwwO..OwwO',
-        'OwSO..OSwO',
-        'OwwO..OwwO',
-        '.OwwOOwwO.',
-        '.OwSSSSwO.',
-        '..OwwwwO..',
-        '..OwSSwO..',
-        '...OOOO...',
+        '...OOOO...', '..OwwwwO..', '.OwOwwOwO.', '.OwwSSwwO.', 'OwwO..OwwO', 'OwSO..OSwO',
+        'OwwO..OwwO', '.OwwOOwwO.', '.OwSSSSwO.', '..OwwwwO..', '..OwSSwO..', '...OOOO...',
       ],
       colors: { O: '#090a14', w: '#f2f6ff', S: '#c5d2e8' },
     },
     tropic_book: {
-      rows: [
-        '.OOOOOOOO.',
-        'OrrrrrrrrO',
-        'OrYYYYYYrO',
-        'OrrrrrrrrO',
-        'OwwwwwwwwO',
-        '.OOOOOOOO.',
-      ],
+      rows: ['.OOOOOOOO.', 'OrrrrrrrrO', 'OrYYYYYYrO', 'OrrrrrrrrO', 'OwwwwwwwwO', '.OOOOOOOO.'],
       colors: { O: '#090a14', r: '#e83b56', Y: '#ffe58f', w: '#ffffff' },
     },
     clippers: {
-      rows: [
-        'OOOOOO..',
-        'OppppwOO',
-        'OppppwwO',
-        'OppppwOO',
-        'OOOOOO..',
-      ],
+      rows: ['OOOOOO..', 'OppppwOO', 'OppppwwO', 'OppppwOO', 'OOOOOO..'],
       colors: { O: '#090a14', p: '#ff2e88', w: '#d8e4ff' },
     },
     coaster_shuriken: {
-      rows: [
-        '..OOOO..',
-        '.OppppO.',
-        'OpwwwwpO',
-        'OpwOOwpO',
-        'OpwwwwpO',
-        '.OppppO.',
-        '..OOOO..',
-      ],
+      rows: ['..OOOO..', '.OppppO.', 'OpwwwwpO', 'OpwOOwpO', 'OpwwwwpO', '.OppppO.', '..OOOO..'],
       colors: { O: '#090a14', p: '#ff2e88', w: '#fff5d6' },
     },
     ice_bomb: {
-      rows: [
-        '..OOOO..',
-        '.OccccO.',
-        'OccwwccO',
-        '.OccccO.',
-        '..ObbO..',
-        '..ObbO..',
-        '...OO...',
-      ],
+      rows: ['..OOOO..', '.OccccO.', 'OccwwccO', '.OccccO.', '..ObbO..', '..ObbO..', '...OO...'],
       colors: { O: '#090a14', c: '#2cf2ff', w: '#ffffff', b: '#f2b866' },
     },
     coffee: {
-      rows: [
-        'OOOOOOOO',
-        'OwwwwwwO',
-        '.ObbbbO.',
-        '.OwwwwO.',
-        '.ObwwbO.',
-        '.ObbbbO.',
-        '.ObbbbO.',
-        '..OOOO..',
-      ],
+      rows: ['OOOOOOOO', 'OwwwwwwO', '.ObbbbO.', '.OwwwwO.', '.ObwwbO.', '.ObbbbO.', '.ObbbbO.', '..OOOO..'],
       colors: { O: '#090a14', b: '#2d8cff', w: '#ffffff' },
     },
     diner_pie: {
-      rows: [
-        '....OO....',
-        '...OppO...',
-        '..OppppO..',
-        '.OppppppO.',
-        'OYYYYYYYYO',
-        'OOOOOOOOOO',
-      ],
+      rows: ['....OO....', '...OppO...', '..OppppO..', '.OppppppO.', 'OYYYYYYYYO', 'OOOOOOOOOO'],
       colors: { O: '#090a14', p: '#ff5c8a', Y: '#ffe29a' },
     },
     coin_nickel: {
-      rows: [
-        '.OOOO.',
-        'OswssO',
-        'OssssO',
-        '.OOOO.',
-      ],
+      rows: ['.OOOO.', 'OswssO', 'OssssO', '.OOOO.'],
       colors: { O: '#090a14', s: '#cfdbe8', w: '#ffffff' },
     },
     coin_quarter: {
-      rows: [
-        '..OOOO..',
-        '.OYwYYO.',
-        'OYYYYYYO',
-        'OYyYYyYO',
-        '.OYYYYO.',
-        '..OOOO..',
-      ],
+      rows: ['..OOOO..', '.OYwYYO.', 'OYYYYYYO', 'OYyYYyYO', '.OYYYYO.', '..OOOO..'],
       colors: { O: '#090a14', Y: '#ffdd57', y: '#d9a420', w: '#ffffff' },
     },
     dollar_bill: {
-      rows: [
-        'OOOOOOOOOO',
-        'OggggggggO',
-        'OgGggggGgO',
-        'OggGggGggO',
-        'OggggggggO',
-        'OOOOOOOOOO',
-      ],
+      rows: ['OOOOOOOOOO', 'OggggggggO', 'OgGggggGgO', 'OggGggGggO', 'OggggggggO', 'OOOOOOOOOO'],
       colors: { O: '#090a14', g: '#46ff8a', G: '#145a32' },
     },
     bar_stool: {
-      rows: [
-        'OOOOOOOOOO',
-        'OrrrrrrrrO',
-        'OOOOOOOOOO',
-        '.Os....sO.',
-        '.Os....sO.',
-        '.OssssssO.',
-        '.Os....sO.',
-        '.Os....sO.',
-        '.Os....sO.',
-        '.OO....OO.',
-      ],
+      rows: ['OOOOOOOOOO', 'OrrrrrrrrO', 'OOOOOOOOOO', '.Os....sO.', '.Os....sO.', '.OssssssO.', '.Os....sO.', '.Os....sO.', '.Os....sO.', '.OO....OO.'],
       colors: { O: '#090a14', r: '#d62848', s: '#aab6cf' },
     },
     trash_can: {
-      rows: [
-        'OOOOOOOOOOOO',
-        'OssssssssssO',
-        'OOOOOOOOOOOO',
-        '.OsSssSssSO.',
-        '.OsSssSssSO.',
-        '.OsSssSssSO.',
-        '.OsSssSssSO.',
-        '.OsSssSssSO.',
-        '.OsSssSssSO.',
-        '.OsSssSssSO.',
-        '.OsSssSssSO.',
-        '.OOOOOOOOOO.',
-      ],
+      rows: ['OOOOOOOOOOOO', 'OssssssssssO', 'OOOOOOOOOOOO', '.OsSssSssSO.', '.OsSssSssSO.', '.OsSssSssSO.', '.OsSssSssSO.', '.OsSssSssSO.', '.OsSssSssSO.', '.OsSssSssSO.', '.OsSssSssSO.', '.OOOOOOOOOO.'],
       colors: { O: '#090a14', s: '#5a657d', S: '#8898b8' },
     },
     phone_booth: {
-      rows: [
-        'OOOOOOOOOOOO',
-        'OccccccccccO',
-        'OcbcbcbcbcbO',
-        'ObbbbbbbbbbO',
-        'ObGGGGGGGGbO',
-        'ObGGGGGGGGbO',
-        'ObGGkkkkGGbO',
-        'ObGGkkkkGGbO',
-        'ObGGkkkkGGbO',
-        'ObGGGGGGGGbO',
-        'ObGGGGGGGGbO',
-        'ObbbbbbbbbbO',
-        'ObbbbbbbbbbO',
-        'ObbbbbbbbbbO',
-        'ObbbbbbbbbbO',
-        'OOOOOOOOOOOO',
-      ],
+      rows: ['OOOOOOOOOOOO', 'OccccccccccO', 'OcbcbcbcbcbO', 'ObbbbbbbbbbO', 'ObGGGGGGGGbO', 'ObGGGGGGGGbO', 'ObGGkkkkGGbO', 'ObGGkkkkGGbO', 'ObGGkkkkGGbO', 'ObGGGGGGGGbO', 'ObGGGGGGGGbO', 'ObbbbbbbbbbO', 'ObbbbbbbbbbO', 'ObbbbbbbbbbO', 'ObbbbbbbbbbO', 'OOOOOOOOOOOO'],
       colors: { O: '#090a14', c: '#2cf2ff', b: '#223861', G: '#3c7a99', k: '#0e111a' },
     },
     amp_stack: {
-      rows: [
-        'OOOOOOOOOOOOOO',
-        'OppppppppppppO',
-        'OddddddddddddO',
-        'OddddSSSSddddO',
-        'OddSSddddSSddO',
-        'OddSddOOddSddO',
-        'OddSddOOddSddO',
-        'OddSSddddSSddO',
-        'OddddSSSSddddO',
-        'OddddddddddddO',
-        'OddddddddddddO',
-        'OOOOOOOOOOOOOO',
-      ],
+      rows: ['OOOOOOOOOOOOOO', 'OppppppppppppO', 'OddddddddddddO', 'OddddSSSSddddO', 'OddSSddddSSddO', 'OddSddOOddSddO', 'OddSddOOddSddO', 'OddSSddddSSddO', 'OddddSSSSddddO', 'OddddddddddddO', 'OddddddddddddO', 'OOOOOOOOOOOOOO'],
       colors: { O: '#090a14', p: '#ff2e88', d: '#241e2e', S: '#685c85' },
     },
     flame_barrel: {
       rows:
         animFrame % 2 === 0
-          ? [
-              '...O....O...',
-              '..OfO..OfO..',
-              '.OfYOffOfYO.',
-              '.OfYYYYYYfO.',
-              'OOOOOOOOOOOO',
-              'ObbbbbbbbbbO',
-              'ObBBBBBBBBbO',
-              'ObbbbbbbbbbO',
-              'ObBBBBBBBBbO',
-              'ObbbbbbbbbbO',
-              'ObbbbbbbbbbO',
-              'OOOOOOOOOOOO',
-            ]
-          : [
-              '....O..O....',
-              '...OfOOfO...',
-              '..OfYYYYfO..',
-              '.OfYYffYYfO.',
-              'OOOOOOOOOOOO',
-              'ObbbbbbbbbbO',
-              'ObBBBBBBBBbO',
-              'ObbbbbbbbbbO',
-              'ObBBBBBBBBbO',
-              'ObbbbbbbbbbO',
-              'ObbbbbbbbbbO',
-              'OOOOOOOOOOOO',
-            ],
+          ? ['...O....O...', '..OfO..OfO..', '.OfYOffOfYO.', '.OfYYYYYYfO.', 'OOOOOOOOOOOO', 'ObbbbbbbbbbO', 'ObBBBBBBBBbO', 'ObbbbbbbbbbO', 'ObBBBBBBBBbO', 'ObbbbbbbbbbO', 'ObbbbbbbbbbO', 'OOOOOOOOOOOO']
+          : ['....O..O....', '...OfOOfO...', '..OfYYYYfO..', '.OfYYffYYfO.', 'OOOOOOOOOOOO', 'ObbbbbbbbbbO', 'ObBBBBBBBBbO', 'ObbbbbbbbbbO', 'ObBBBBBBBBbO', 'ObbbbbbbbbbO', 'ObbbbbbbbbbO', 'OOOOOOOOOOOO'],
       colors: { O: '#090a14', f: '#ff5228', Y: '#ffe55c', b: '#472622', B: '#6e3b33' },
     },
   };
