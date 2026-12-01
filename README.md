@@ -1,5 +1,7 @@
 # AFTER HOURS (1985) — Neo-Noir Arcade Beat-'Em-Up
 
+**Play Live:** [https://after-hours-1985.vercel.app](https://after-hours-1985.vercel.app)
+
 A browser-playable 16-bit/hi-bit beat-'em-up webapp fusing **Martin Scorsese & Michael Ballhaus's *After Hours* (1985)** with ***Akira* (1988) Neo-Tokyo nocturnal lighting**, **Konami arcade action (TMNT / The Simpsons / Double Dragon)**, **River City Ransom** shops/props/speech bubbles, and **2–4 player web online co-op**.
 
 ## Features
