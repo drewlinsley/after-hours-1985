@@ -4,6 +4,13 @@ import { StudioInstruments } from './audio/instruments';
 import { ALL_SFX_NAMES, playFoleyOnBus, RetroSynth } from './audio/synth';
 import { BTN_ATTACK, BTN_START, FIXED_DT, VIEW_H, VIEW_W } from './game/constants';
 import { GameEngine } from './game/engine';
+import {
+  checkFeverServerStatus,
+  fetchLiveFeverScenario,
+  getSavedFeverKey,
+  saveFeverKey,
+  type FeverAiProvider,
+} from './game/feverDreamApi';
 import { InputManager } from './game/input';
 import type { InputState, NetGameEvent, PlayableId } from './game/types';
 import { MultiplayerClient } from './net/client';
@@ -52,6 +59,115 @@ function bootstrap(): void {
   const netStatus = document.getElementById('net-status')!;
   const onlineModal = document.getElementById('online-modal')!;
   const helpModal = document.getElementById('help-modal')!;
+  const feverModal = document.getElementById('fever-modal');
+  const feverStatusLine = document.getElementById('fever-status-line');
+  const feverFeedback = document.getElementById('fever-feedback');
+  const selectFeverProvider = document.getElementById('select-fever-provider') as HTMLSelectElement | null;
+  const inputFeverKey = document.getElementById('input-fever-key') as HTMLInputElement | null;
+  const btnFeverAi = document.getElementById('btn-fever-ai');
+
+  // On-Demand Live AI Scenario Fetcher for FEVER DREAM mode!
+  let activeFeverReqSeq = 0;
+  const requestOnDemandFeverStage = async (stageIndex: number): Promise<boolean> => {
+    if (!engine.feverDream) return false;
+    const reqId = ++activeFeverReqSeq;
+    const st = engine.feverDream.stages[stageIndex];
+    if (!st) return false;
+    engine.feverAiStatus = 'generating';
+    const leadChar = engine.fighters.find((f) => f.team === 'player')?.archetype || 'paul';
+    const res = await fetchLiveFeverScenario({
+      stageIndex,
+      clock: st.clock,
+      seed: engine.feverDream.seed,
+      playerChar: leadChar,
+      previousChoices: engine.egoAuditLog,
+    });
+    if (reqId !== activeFeverReqSeq || !engine.feverDream) return false;
+    if (res.ok && res.scenario) {
+      const modelLabel = res.model || res.provider || 'AI';
+      engine.applyLiveFeverStage(stageIndex, res.scenario, modelLabel);
+      if (btnFeverAi) btnFeverAi.classList.add('active');
+      return true;
+    }
+    engine.feverAiStatus = 'fallback';
+    return false;
+  };
+  engine.onFeverStageNeeded = (stageIndex: number) => {
+    void requestOnDemandFeverStage(stageIndex);
+  };
+
+  const refreshFeverModalStatus = async () => {
+    const saved = getSavedFeverKey();
+    if (selectFeverProvider) selectFeverProvider.value = saved.provider;
+    if (inputFeverKey) inputFeverKey.value = saved.apiKey;
+    const srv = await checkFeverServerStatus();
+    if (feverStatusLine) {
+      if (srv.configured) {
+        feverStatusLine.style.color = '#46ff8a';
+        feverStatusLine.textContent = `LIVE SERVER MODEL READY: ${(srv.model || srv.provider || '').toUpperCase()} (auto-generates every Fever Dream stage!)`;
+        btnFeverAi?.classList.add('active');
+      } else if (saved.apiKey) {
+        feverStatusLine.style.color = '#46ff8a';
+        feverStatusLine.textContent = `PERSONAL ${saved.provider.toUpperCase()} KEY SAVED IN BROWSER — READY FOR ON-DEMAND GENERATION!`;
+        btnFeverAi?.classList.add('active');
+      } else {
+        feverStatusLine.style.color = '#ffae34';
+        feverStatusLine.textContent =
+          'No server API key configured yet (using instant procedural fallback). Add GEMINI_API_KEY on Vercel or paste a personal key below!';
+      }
+    }
+  };
+  void refreshFeverModalStatus();
+
+  btnFeverAi?.addEventListener('click', () => {
+    feverModal?.classList.remove('hidden');
+    if (feverFeedback) feverFeedback.textContent = '';
+    void refreshFeverModalStatus();
+  });
+  document.getElementById('btn-close-fever')?.addEventListener('click', () => {
+    feverModal?.classList.add('hidden');
+    canvas.focus();
+  });
+  document.getElementById('btn-fever-save')?.addEventListener('click', () => {
+    const prov = (selectFeverProvider?.value || 'gemini') as FeverAiProvider;
+    const key = inputFeverKey?.value || '';
+    saveFeverKey(prov, key);
+    if (feverFeedback) {
+      feverFeedback.style.color = '#46ff8a';
+      feverFeedback.textContent = key.trim()
+        ? `Saved ${prov.toUpperCase()} key locally in browser.`
+        : 'Cleared personal browser key.';
+    }
+    void refreshFeverModalStatus();
+  });
+  document.getElementById('btn-fever-generate')?.addEventListener('click', async () => {
+    ensureAudioStarted();
+    const prov = (selectFeverProvider?.value || 'gemini') as FeverAiProvider;
+    const key = inputFeverKey?.value || '';
+    if (key.trim()) saveFeverKey(prov, key);
+    if (feverFeedback) {
+      feverFeedback.style.color = '#2cf2ff';
+      feverFeedback.textContent = 'Generating fresh on-demand Fever Dream scenario...';
+    }
+    if (!engine.feverDream) {
+      engine.setDifficulty('fever_dream');
+      engine.startNewCampaign([{ slot: 0, charId: 'paul' }], 0, true);
+    }
+    const ok = await requestOnDemandFeverStage(engine.stageIndex);
+    if (feverFeedback) {
+      if (ok) {
+        feverFeedback.style.color = '#46ff8a';
+        feverFeedback.textContent = `LIVE SCENARIO LOADED (${engine.feverAiModel.toUpperCase()})!`;
+        setTimeout(() => {
+          feverModal?.classList.add('hidden');
+          canvas.focus();
+        }, 650);
+      } else {
+        feverFeedback.style.color = '#ff5e84';
+        feverFeedback.textContent = 'No API key configured or model unreachable — running instant procedural Fever Dream fallback.';
+      }
+    }
+  });
   const lobbyBox = document.getElementById('lobby-box')!;
   const lobbyCodeEl = document.getElementById('lobby-code')!;
   const lobbyPingEl = document.getElementById('lobby-ping')!;

@@ -8,10 +8,9 @@ import type {
 } from './types';
 
 /**
- * FEVER DREAM MODE — Live Procedural "LLM-Riff on After Hours (1985)" Generator!
- * Every single Fever Dream run generates a brand-new, unhinged, Kafkaesque-Scorsese
- * remix of cutscenes, Ego choices, impossible clocks, swapped movie cast roles,
- * chaotic enemy waves, and surreal speech barks—deterministic from a 4-digit run seed!
+ * FEVER DREAM MODE — On-Demand Surreal After Hours (1985) Nightmare Generator!
+ * Generates an instant seeded baseline run, then hot-swaps in live on-demand
+ * model-authored scenarios from /api/fever-dream as each stage begins!
  */
 
 class SeededRng {
@@ -239,7 +238,7 @@ export function generateFeverDreamRun(baseStages: StageDef[], seedInput?: number
       waves: remixedWaves,
     });
 
-    // Generate a 2-panel surreal LLM-riff cutscene for every stage!
+    // Generate a 2-panel surreal cutscene for every stage!
     const speakerA = i === 0 ? 'PAUL (FEVER DREAM)' : rng.pick(FEVER_SPEAKERS);
     const speakerB = rng.pick(FEVER_SPEAKERS);
     const illA = i === 0 ? rng.pick(['cab_twenty', 'office_wordproc', 'moondance_diner'] as const) : rng.pick(FEVER_ILLUSTRATIONS);

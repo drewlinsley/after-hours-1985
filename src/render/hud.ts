@@ -126,7 +126,13 @@ export function drawArcadeHUD(ctx: CanvasRenderingContext2D, engine: GameEngine)
       '#05060f'
     );
     const diff = engine.difficultyConfig;
-    const modeTag = engine.feverDream ? `FEVER #${engine.feverDream.seed}` : diff.shortLabel;
+    const modeTag = engine.feverDream
+      ? engine.feverAiStatus === 'live'
+        ? `LIVE AI · ${engine.feverAiModel.slice(0, 12)}`
+        : engine.feverAiStatus === 'generating'
+        ? 'FEVER · DREAMING...'
+        : `FEVER #${engine.feverDream.seed}`
+      : diff.shortLabel;
     drawPixelText(
       ctx,
       `${modeTag}  ·  CREDITS: ${engine.credits}`,

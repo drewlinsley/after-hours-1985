@@ -96,6 +96,7 @@
             <input id="input-volume" type="range" min="0" max="100" value="85" />
           </label>
           <button id="btn-touch-toggle" class="cab-btn" title="Toggle On-Screen Touch Gamepad">TOUCH</button>
+          <button id="btn-fever-ai" class="cab-btn" title="Configure On-Demand AI Model for Fever Dream Mode">FEVER AI</button>
           <button id="btn-help" class="cab-btn" title="Show Controls & Moves">MOVES</button>
           <button id="btn-fs" class="cab-btn" title="Toggle Fullscreen">FULLSCREEN</button>
         </div>
@@ -143,6 +144,37 @@
             </div>
           </div>
           <p id="online-error" class="modal-error"></p>
+        </div>
+      </div>
+
+      <!-- Fever Dream On-Demand AI Modal -->
+      <div id="fever-modal" class="modal hidden" role="dialog" aria-modal="true" aria-label="Fever Dream On-Demand AI Engine">
+        <div class="modal-card">
+          <div class="modal-head">
+            <h2>FEVER DREAM · ON-DEMAND AI ENGINE</h2>
+            <button id="btn-close-fever" class="mini-btn">✕</button>
+          </div>
+          <p class="modal-desc">
+            In <strong>FEVER DREAM</strong> mode, each stage calls a real AI model on demand (<code>/api/fever-dream</code>) to author brand-new surreal 1985 SoHo cutscenes, 4-choice CYOA encounters, Super-Monster taunts &amp; barks based on your actual run choices.
+          </p>
+          <p id="fever-status-line" class="modal-desc" style="color:#2cf2ff">Checking server model status...</p>
+          <div class="modal-row">
+            <label for="select-fever-provider">MODEL</label>
+            <select id="select-fever-provider" style="background:#0d1020;color:#eef3ff;border:1px solid #3c4875;padding:6px 10px;border-radius:6px;font-family:inherit;">
+              <option value="gemini">Google Gemini (gemini-2.5-flash)</option>
+              <option value="openai">OpenAI (gpt-4o-mini)</option>
+              <option value="anthropic">Anthropic Claude (claude-3-5-haiku)</option>
+            </select>
+          </div>
+          <div class="modal-row">
+            <label for="input-fever-key">API KEY</label>
+            <input id="input-fever-key" type="password" placeholder="Optional personal key (or set GEMINI_API_KEY on Vercel)" />
+          </div>
+          <div class="modal-actions">
+            <button id="btn-fever-save" class="cab-btn active">SAVE KEY</button>
+            <button id="btn-fever-generate" class="cab-btn accent">GENERATE LIVE SCENARIO NOW</button>
+          </div>
+          <p id="fever-feedback" class="modal-error" style="color:#46ff8a"></p>
         </div>
       </div>
 

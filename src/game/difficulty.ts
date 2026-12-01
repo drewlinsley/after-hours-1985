@@ -64,7 +64,7 @@ export const DIFFICULTIES: Record<DifficultyId, DifficultyConfig> = {
     id: 'fever_dream',
     label: 'FEVER DREAM (HARD + RANDOM STORY)',
     shortLabel: 'FEVER DREAM',
-    tagline: 'HARD + LIVE LLM-RIFF RANDOM STORY · 2.0X SCORE!!',
+    tagline: 'HARD + ON-DEMAND NIGHTMARE STORY · 2.0X SCORE!!',
     color: '#ff2e88',
     enemyHpMult: 1.32,
     enemyDmgMult: 1.38,

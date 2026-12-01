@@ -29,6 +29,7 @@ import {
 } from './difficulty';
 import { EGO_ENCOUNTERS, getEgoLabel, PROLOGUE_BRAGS } from './egoChoices';
 import { generateFeverDreamRun, type FeverDreamRun } from './feverDream';
+import { applyLiveFeverScenario, type LiveFeverScenario } from './feverDreamApi';
 import { createFinaleState, stepFinale, type FinaleState } from './finale';
 import { getScorseseCameoX, getScorseseRant } from './scorseseCameo';
 import { SHOPS } from './shop';
@@ -170,9 +171,12 @@ export class GameEngine {
   // Playable Stage 7 Finale
   public finale: FinaleState | null = null;
 
-  // Difficulty Mode & Live Procedural Fever Dream Story Run!
+  // Difficulty Mode & On-Demand Live Fever Dream Story Run!
   public difficulty: DifficultyId = 'normal';
   public feverDream: FeverDreamRun | null = null;
+  public feverAiStatus: 'idle' | 'generating' | 'live' | 'fallback' = 'idle';
+  public feverAiModel = '';
+  public onFeverStageNeeded: ((stageIndex: number) => void) | null = null;
 
   private idSeq = 1;
   private activeSlotConfigs: PlayerSlotConfig[] = [{ slot: 0, charId: 'paul' }];
@@ -188,7 +192,22 @@ export class GameEngine {
     this.difficulty = id;
     if (id !== 'fever_dream') {
       this.feverDream = null;
+      this.feverAiStatus = 'idle';
+      this.feverAiModel = '';
     }
+  }
+
+  public applyLiveFeverStage(stageIndex: number, scenario: LiveFeverScenario, modelLabel: string): boolean {
+    if (!this.feverDream) return false;
+    const ok = applyLiveFeverScenario(this.feverDream, stageIndex, scenario, modelLabel);
+    if (ok) {
+      this.feverAiStatus = 'live';
+      this.feverAiModel = modelLabel;
+      if (this.mode === 'CUTSCENE' && this.stageIndex === stageIndex && this.cutscenePanelIndex === 0) {
+        this.cutsceneCharReveal = 0;
+      }
+    }
+    return ok;
   }
 
   public cycleDifficulty(delta: 1 | -1): void {
@@ -248,6 +267,8 @@ export class GameEngine {
   ): void {
     const diff = this.difficultyConfig;
     this.feverDream = diff.randomizeStory ? generateFeverDreamRun(STAGES, feverSeed) : null;
+    this.feverAiStatus = this.feverDream ? 'idle' : 'idle';
+    this.feverAiModel = '';
 
     this.activeSlotConfigs = slots.length > 0 ? slots : [{ slot: 0, charId: 'paul' }];
     this.score = 0;
@@ -272,6 +293,11 @@ export class GameEngine {
       this.prologueTypedChars = 0;
       this.prologueDoneTimer = 0;
       this.emitMusic(diff.randomizeStory ? 'once_in_a_lifetime' : 'mozart');
+      // Kick off Stage 1's on-demand AI Fever Dream generation while player types their 9:00 PM prologue!
+      if (this.feverDream && this.onFeverStageNeeded) {
+        this.feverAiStatus = 'generating';
+        this.onFeverStageNeeded(0);
+      }
     }
   }
 
@@ -471,6 +497,12 @@ export class GameEngine {
 
     // Spawn stage props
     this.props = st.props.map((sp) => this.createProp(sp.kind, sp.x, sp.y, sp.dropKind));
+
+    // In FEVER DREAM mode, request a fresh on-demand AI scenario for this stage!
+    if (this.feverDream && this.onFeverStageNeeded) {
+      this.feverAiStatus = 'generating';
+      this.onFeverStageNeeded(stageIndex);
+    }
 
     if (playIntroCutscene && this.getCutsceneDef(st.introCutsceneId)) {
       this.startCutscene(st.introCutsceneId, () => {
