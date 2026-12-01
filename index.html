@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AFTER HOURS (1985) — Neo-Noir SoHo Arcade Brawler</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b0d1c'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='monospace' font-weight='bold' font-size='16' fill='%23ff2e88'%3EAH%3C/text%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body class="cabinet-on crt-on bloom-high">
+    <div id="app">
+      <header class="cabinet-marquee" aria-label="Arcade Marquee">
+        <div class="marquee-left">
+          <span class="marquee-badge">1985 SOHO · NYC</span>
+          <h1 class="marquee-title">AFTER HOURS</h1>
+          <span class="marquee-sub">NEO-NOIR ARCADE BRAWLER</span>
+        </div>
+        <div class="marquee-right">
+          <div id="room-pill" class="room-pill hidden">
+            <span class="pill-dot"></span>
+            <span id="room-pill-text">ROOM ----</span>
+            <button id="btn-copy-link" class="mini-btn" title="Copy Shareable Invite Link">COPY LINK</button>
+          </div>
+          <span id="net-status" class="net-status">ONLINE READY</span>
+        </div>
+      </header>
+
+      <main class="cabinet-stage">
+        <div class="crt-bezel">
+          <div class="screen-wrap">
+            <canvas id="game-canvas" width="640" height="360" tabindex="0"></canvas>
+            <div class="crt-scanlines" aria-hidden="true"></div>
+            <div class="crt-vignette" aria-hidden="true"></div>
+          </div>
+        </div>
+      </main>
+
+      <footer class="cabinet-controls" aria-label="Cabinet Controls">
+        <div class="ctrl-group">
+          <button id="btn-online" class="cab-btn accent" title="Host or Join 2-4P Online Web Co-op">ONLINE CO-OP</button>
+          <button id="btn-local-2p" class="cab-btn" title="Drop in Local Player 2">2P LOCAL JOIN</button>
+          <button id="btn-coin" class="cab-btn gold" title="Insert Arcade Quarter (Key: 5)">INSERT COIN (5)</button>
+        </div>
+        <div class="ctrl-group">
+          <button id="btn-crt" class="cab-btn active" title="Toggle CRT Scanlines">CRT: ON</button>
+          <button id="btn-bezel" class="cab-btn active" title="Toggle Arcade Cabinet Frame">BEZEL: ON</button>
+          <button id="btn-music" class="cab-btn active" title="Toggle Movie Synth Music">MUSIC: ON</button>
+          <button id="btn-sfx" class="cab-btn active" title="Toggle Foley SFX & Rain">SFX: ON</button>
+          <label class="vol-wrap" title="Master Volume">
+            <span>VOL</span>
+            <input id="input-volume" type="range" min="0" max="100" value="85" />
+          </label>
+          <button id="btn-help" class="cab-btn" title="Show Controls & Moves">MOVES</button>
+          <button id="btn-fs" class="cab-btn" title="Toggle Fullscreen">FULLSCREEN</button>
+        </div>
+      </footer>
+
+      <!-- Online Multiplayer Modal -->
+      <div id="online-modal" class="modal hidden" role="dialog" aria-modal="true" aria-label="Online Web Co-op">
+        <div class="modal-card">
+          <div class="modal-head">
+            <h2>WEB ONLINE CO-OP (2–4 PLAYERS)</h2>
+            <button id="btn-close-online" class="mini-btn">✕</button>
+          </div>
+          <p class="modal-desc">
+            Play the entire 1985 SoHo nightmare online with friends in separate browsers. Share your room link—up to 4 players (Paul, Kiki, Horst, Pepe)!
+          </p>
+          <div class="modal-row">
+            <label for="input-player-name">HANDLE</label>
+            <input id="input-player-name" type="text" maxlength="12" value="PAUL" placeholder="YOUR NAME" />
+          </div>
+          <div class="modal-actions">
+            <button id="btn-host-room" class="cab-btn accent">HOST NEW ROOM</button>
+            <div class="join-box">
+              <input id="input-room-code" type="text" maxlength="4" placeholder="CODE" />
+              <button id="btn-join-room" class="cab-btn gold">JOIN ROOM</button>
+            </div>
+          </div>
+          <div id="lobby-box" class="lobby-box hidden">
+            <div class="lobby-header">
+              <span>ROOM: <strong id="lobby-code">----</strong></span>
+              <span id="lobby-ping">PING: --ms</span>
+              <button id="btn-lobby-copy" class="mini-btn">COPY INVITE URL</button>
+            </div>
+            <div id="lobby-players" class="lobby-players"></div>
+            <div class="lobby-char-row">
+              <span>PICK FIGHTER:</span>
+              <button class="char-pick" data-char="paul">PAUL</button>
+              <button class="char-pick" data-char="kiki">KIKI</button>
+              <button class="char-pick" data-char="horst">HORST</button>
+              <button class="char-pick" data-char="pepe">PEPE</button>
+            </div>
+            <div class="lobby-footer">
+              <button id="btn-lobby-ready" class="cab-btn">READY UP</button>
+              <button id="btn-lobby-start" class="cab-btn accent hidden">START NIGHT (HOST)</button>
+              <button id="btn-lobby-leave" class="cab-btn">LEAVE ROOM</button>
+            </div>
+          </div>
+          <p id="online-error" class="modal-error"></p>
+        </div>
+      </div>
+
+      <!-- Controls / Moves Modal -->
+      <div id="help-modal" class="modal hidden" role="dialog" aria-modal="true" aria-label="Controls and Moves">
+        <div class="modal-card">
+          <div class="modal-head">
+            <h2>ARCADE CONTROLS &amp; MOVES</h2>
+            <button id="btn-close-help" class="mini-btn">✕</button>
+          </div>
+          <div class="help-grid">
+            <div>
+              <h3>PLAYER 1 (SOLO / CO-OP)</h3>
+              <ul>
+                <li><strong>Move:</strong> WASD (or Arrows in 1P)</li>
+                <li><strong>Dash / Run:</strong> Double-tap Left/Right or Shift</li>
+                <li><strong>Attack / Pickup / Throw:</strong> J or Z</li>
+                <li><strong>Jump / Jump Kick:</strong> K or X (then Attack)</li>
+                <li><strong>Panic Special (Crowd Clear):</strong> L or C</li>
+                <li><strong>Auto-Grab &amp; Throw:</strong> Walk into close enemy, mash Attack for knees, hold Left/Right + Attack to bowl!</li>
+                <li><strong>Confirm / Pause:</strong> Enter / Esc</li>
+              </ul>
+            </div>
+            <div>
+              <h3>PLAYER 2 (LOCAL KEYBOARD)</h3>
+              <ul>
+                <li><strong>Drop-In Anytime:</strong> Numpad 0 or click "2P Local Join"</li>
+                <li><strong>Move:</strong> Arrow Keys</li>
+                <li><strong>Attack / Pickup:</strong> , (Comma) or Numpad 1</li>
+                <li><strong>Jump:</strong> . (Period) or Numpad 2</li>
+                <li><strong>Panic Special:</strong> / (Slash) or Numpad 3</li>
+                <li><strong>Gamepads:</strong> Plug in 1–2 USB/BT controllers (A=Jump, X/B=Attack, Y/RB=Special)</li>
+              </ul>
+            </div>
+          </div>
+          <p class="modal-desc">
+            <strong>PRO TIPS:</strong> Pick up Plaster Bagels, <em>Tropic of Cancer</em>, Electric Clippers, and Kiki's <em>Scream</em> sculpture! Talk dirtier in Ego Choices to crank your score multiplier up to <strong>5×</strong>—but watch out for enraged enemies!
+          </p>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

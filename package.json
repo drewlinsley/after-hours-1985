@@ -1,0 +1,27 @@
+{
+  "name": "after-hours-1985",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "AFTER HOURS (1985) — Neo-Noir 16-bit/Hi-Bit Arcade Beat-'Em-Up with Akira lighting, smooth articulated animation, movie-rooted Web Audio synth, and 2-4P web multiplayer",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "start": "tsx server/index.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "peerjs": "^1.5.5",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/ws": "^8.5.13",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.7",
+    "vitest": "^2.1.8"
+  }
+}

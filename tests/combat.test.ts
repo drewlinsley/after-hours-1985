@@ -1,0 +1,153 @@
+import { describe, expect, it } from 'vitest';
+import { BTN_ATTACK, BTN_JUMP, BTN_RIGHT, BTN_SPECIAL } from '../src/game/constants';
+import { GameEngine } from '../src/game/engine';
+import type { InputState } from '../src/game/types';
+
+function stepFrames(engine: GameEngine, frames: number, p0: InputState = { mask: 0, pressed: 0 }): void {
+  for (let i = 0; i < frames; i++) {
+    const map = new Map<number, InputState>();
+    map.set(0, i === 0 ? p0 : { mask: p0.mask, pressed: 0 });
+    engine.step(map);
+  }
+}
+
+describe('2.5D Beat-Em-Up Combat Engine', () => {
+  it('enforces Z-plane depth tolerance: misses out-of-lane enemies and hits in-lane enemies', () => {
+    const engine = new GameEngine();
+    engine.startNewCampaign([{ slot: 0, charId: 'paul' }], 0, true);
+    engine.mode = 'PLAYING';
+    const paul = engine.fighters[0];
+    paul.x = 200;
+    paul.y = 260;
+    paul.facing = 1;
+
+    // Out-of-lane enemy (55px away in Y > 20px tolerance)
+    const farEnemy = engine.createEnemyFighter('punk', 235, 315);
+    // In-lane enemy (same Y lane, within 44px reach)
+    const nearEnemy = engine.createEnemyFighter('punk', 235, 262);
+    engine.fighters.push(farEnemy, nearEnemy);
+
+    const farHpBefore = farEnemy.hp;
+    const nearHpBefore = nearEnemy.hp;
+
+    stepFrames(engine, 8, { mask: BTN_ATTACK, pressed: BTN_ATTACK });
+
+    expect(farEnemy.hp).toBe(farHpBefore);
+    expect(nearEnemy.hp).toBeLessThan(nearHpBefore);
+  });
+
+  it('chains a snappy 4-hit combo with input buffering and knocks down on finisher', () => {
+    const engine = new GameEngine();
+    engine.startNewCampaign([{ slot: 0, charId: 'paul' }], 0, true);
+    engine.mode = 'PLAYING';
+    const paul = engine.fighters[0];
+    paul.x = 200;
+    paul.y = 260;
+
+    const tough = engine.createEnemyFighter('bouncer', 236, 260);
+    tough.hp = 500;
+    tough.maxHp = 500;
+    engine.fighters.push(tough);
+
+    // Chain 4 attacks cleanly
+    for (let hit = 1; hit <= 4; hit++) {
+      stepFrames(engine, 1, { mask: BTN_ATTACK, pressed: BTN_ATTACK });
+      // Wait for attack + hitstop frames to progress
+      for (let f = 0; f < 18; f++) {
+        engine.step(new Map([[0, { mask: 0, pressed: 0 }]]));
+        if (paul.state === 'idle') break;
+      }
+      // Keep tough close for next combo hit
+      if (hit < 4) {
+        tough.x = paul.x + 34;
+        tough.state = 'hurt';
+        tough.stateTimer = 10;
+      }
+    }
+
+    expect(tough.hp).toBeLessThan(500);
+    expect(tough.state === 'knockdown' || tough.z > 0).toBe(true);
+  });
+
+  it('triggers Panic Special with i-frames and crowd-clear knockback', () => {
+    const engine = new GameEngine();
+    engine.startNewCampaign([{ slot: 0, charId: 'paul' }], 0, true);
+    engine.mode = 'PLAYING';
+    const paul = engine.fighters[0];
+    paul.x = 250;
+    paul.y = 260;
+    paul.panic = 100; // Free Panic Special!
+
+    const leftThug = engine.createEnemyFighter('punk', 195, 258);
+    const rightThug = engine.createEnemyFighter('punk', 305, 264);
+    engine.fighters.push(leftThug, rightThug);
+
+    const hpBefore = paul.hp;
+    stepFrames(engine, 10, { mask: BTN_SPECIAL, pressed: BTN_SPECIAL });
+
+    expect(paul.hp).toBe(hpBefore); // Free because Panic was 100%
+    expect(paul.invulnTimer).toBeGreaterThan(0);
+    expect(leftThug.hp).toBeLessThan(leftThug.maxHp);
+    expect(rightThug.hp).toBeLessThan(rightThug.maxHp);
+  });
+
+  it('supports picking up and throwing Plaster Bagels at enemies', () => {
+    const engine = new GameEngine();
+    engine.startNewCampaign([{ slot: 0, charId: 'paul' }], 0, true);
+    engine.mode = 'PLAYING';
+    const paul = engine.fighters[0];
+    paul.x = 290;
+    paul.y = 270;
+    paul.facing = 1;
+
+    // Stage 1 has a plaster_bagel right at (290, 270)!
+    const target = engine.createEnemyFighter('punk', 385, 270);
+    engine.fighters.push(target);
+    const hpBefore = target.hp;
+
+    // Press Attack to pick up bagel
+    stepFrames(engine, 14, { mask: BTN_ATTACK, pressed: BTN_ATTACK });
+    expect(paul.heldPropId).not.toBeNull();
+
+    // Press Attack again to throw bagel across the lane
+    stepFrames(engine, 22, { mask: BTN_ATTACK, pressed: BTN_ATTACK });
+    expect(paul.heldPropId).toBeNull();
+    expect(target.hp).toBeLessThan(hpBefore);
+  });
+
+  it('supports auto-grabbing close enemies and bowling-throwing them into other thugs', () => {
+    const engine = new GameEngine();
+    engine.startNewCampaign([{ slot: 0, charId: 'paul' }], 0, true);
+    engine.mode = 'PLAYING';
+    const paul = engine.fighters[0];
+    paul.x = 200;
+    paul.y = 260;
+    paul.facing = 1;
+
+    const heldEnemy = engine.createEnemyFighter('punk', 216, 260);
+    const bowlingPin = engine.createEnemyFighter('punk', 278, 260);
+    engine.fighters.push(heldEnemy, bowlingPin);
+
+    // Walk right into heldEnemy to auto-grab
+    stepFrames(engine, 4, { mask: BTN_RIGHT, pressed: BTN_RIGHT });
+    expect(paul.state).toBe('grabHold');
+    expect(heldEnemy.state).toBe('grabbed');
+
+    // Hold Right + press Attack to bowling-throw heldEnemy right into bowlingPin!
+    stepFrames(engine, 20, { mask: BTN_RIGHT | BTN_ATTACK, pressed: BTN_ATTACK });
+    expect(bowlingPin.hp).toBeLessThan(bowlingPin.maxHp);
+  });
+
+  it('supports aerial Jump Kick attack', () => {
+    const engine = new GameEngine();
+    engine.startNewCampaign([{ slot: 0, charId: 'paul' }], 0, true);
+    engine.mode = 'PLAYING';
+    const paul = engine.fighters[0];
+
+    stepFrames(engine, 4, { mask: BTN_JUMP, pressed: BTN_JUMP });
+    expect(paul.z).toBeGreaterThan(0);
+
+    stepFrames(engine, 3, { mask: BTN_ATTACK, pressed: BTN_ATTACK });
+    expect(paul.state).toBe('jumpKick');
+  });
+});

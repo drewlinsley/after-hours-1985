@@ -1,0 +1,717 @@
+import { VIEW_H, VIEW_W, WALK_MIN_Y } from '../game/constants';
+import type { StageDef } from '../game/types';
+import { STAGE_PALETTES } from './palette';
+import { drawPixelText } from './pixelFont';
+
+export interface SceneLightAnchor {
+  x: number; // screen X
+  y: number; // screen Y
+  radius: number;
+  color: string;
+  intensity: number;
+  cone?: {
+    spreadX: number;
+    height: number;
+  };
+  anamorphic?: boolean;
+}
+
+export function drawStageBackground(
+  ctx: CanvasRenderingContext2D,
+  stage: StageDef,
+  cameraX: number,
+  tick: number,
+  windowMurderFlash: number,
+  spotlightX: number,
+  shopVisited: boolean
+): SceneLightAnchor[] {
+  const pal = STAGE_PALETTES[stage.theme];
+  const lights: SceneLightAnchor[] = [];
+
+  // 1. Nocturnal NYC Sky Gradient
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, WALK_MIN_Y);
+  skyGrad.addColorStop(0, pal.skyTop);
+  skyGrad.addColorStop(0.6, pal.skyMid);
+  skyGrad.addColorStop(1, pal.skyHorizon);
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, VIEW_W, WALK_MIN_Y);
+
+  // 2. Far 1985 Lower Manhattan Skyline (Twin Towers, Empire State, Chrysler, Water Towers!)
+  if (stage.theme !== 'spring_subway' && stage.theme !== 'club_berlin') {
+    draw1985ManhattanSkyline(ctx, cameraX * 0.14, tick, pal.neonPrimary, pal.neonSecondary);
+  }
+
+  // 3. Stage-Specific Authentic 1985 NYC Architecture Layer
+  if (stage.theme === 'spring_subway') {
+    drawSpringStreetSubway(ctx, cameraX, tick, lights, stage.shopTriggerX, shopVisited);
+  } else if (stage.theme === 'club_berlin') {
+    drawClubBerlinInterior(ctx, cameraX, tick, spotlightX, lights, stage.shopTriggerX, shopVisited);
+  } else if (stage.theme === 'terminal_bar') {
+    drawTerminalBarBlock(ctx, cameraX, tick, lights, stage.shopTriggerX, shopVisited);
+  } else {
+    drawSoHoCastIronStreet(
+      ctx,
+      stage,
+      cameraX,
+      tick,
+      windowMurderFlash,
+      lights,
+      stage.shopTriggerX,
+      shopVisited
+    );
+  }
+
+  // 4. Wet Rain-Slicked Asphalt & Belgian-Block Cobblestones (Playable 2.5D Street Plane)
+  const streetGrad = ctx.createLinearGradient(0, WALK_MIN_Y - 10, 0, VIEW_H);
+  streetGrad.addColorStop(0, pal.streetTop);
+  streetGrad.addColorStop(1, pal.streetBottom);
+  ctx.fillStyle = streetGrad;
+  ctx.fillRect(0, WALK_MIN_Y - 12, VIEW_W, VIEW_H - WALK_MIN_Y + 12);
+
+  // Sidewalk curb & glowing wet seam
+  ctx.fillStyle = pal.curbColor;
+  ctx.fillRect(0, WALK_MIN_Y - 14, VIEW_W, 8);
+  ctx.fillStyle = 'rgba(255,255,255,0.12)';
+  ctx.fillRect(0, WALK_MIN_Y - 14, VIEW_W, 1);
+
+  if (stage.theme === 'club_berlin') {
+    // Checkered underground punk dancefloor!
+    const tile = 32;
+    const offX = -(cameraX % (tile * 2));
+    for (let row = 0; row < 5; row++) {
+      const y = WALK_MIN_Y + row * 28;
+      for (let col = -1; col < 24; col++) {
+        if ((row + col) % 2 === 0) {
+          ctx.fillStyle = 'rgba(255, 46, 155, 0.08)';
+          ctx.fillRect(offX + col * tile, y, tile, 28);
+        }
+      }
+    }
+  } else if (stage.theme === 'spring_subway') {
+    // Yellow NYC MTA platform safety line!
+    ctx.fillStyle = '#e6b822';
+    ctx.fillRect(0, VIEW_H - 18, VIEW_W, 5);
+    ctx.fillStyle = '#090a10';
+    ctx.fillRect(0, VIEW_H - 13, VIEW_W, 13);
+  } else {
+    // SoHo Belgian-block cobblestone rows & dashed Manhattan yellow road divider
+    const offCobble = -(cameraX % 48);
+    ctx.fillStyle = 'rgba(255,255,255,0.035)';
+    for (let y = WALK_MIN_Y + 6; y < VIEW_H; y += 16) {
+      for (let x = offCobble - 48; x < VIEW_W + 48; x += 48) {
+        ctx.fillRect(x + ((y / 16) % 2) * 24, y, 20, 6);
+      }
+    }
+    // Center street lane yellow dashes
+    const dashOff = -(cameraX % 90);
+    ctx.fillStyle = 'rgba(255, 196, 46, 0.32)';
+    for (let x = dashOff - 90; x < VIEW_W + 90; x += 90) {
+      ctx.fillRect(x, 286, 46, 3);
+    }
+  }
+
+  return lights;
+}
+
+function draw1985ManhattanSkyline(
+  ctx: CanvasRenderingContext2D,
+  parallaxX: number,
+  tick: number,
+  neonA: string,
+  neonB: string
+): void {
+  const ox = -(parallaxX % 640);
+  const beaconBlink = Math.floor(tick / 26) % 2 === 0;
+
+  for (let rep = 0; rep < 2; rep++) {
+    const base = ox + rep * 640;
+
+    // Distant silhouette towers
+    const towers = [
+      { x: 24, w: 36, h: 112 },
+      { x: 68, w: 28, h: 88 },
+      { x: 112, w: 46, h: 128 },
+      { x: 258, w: 34, h: 102 },
+      { x: 300, w: 44, h: 138 },
+      { x: 430, w: 38, h: 98 },
+      { x: 478, w: 48, h: 118 },
+      { x: 540, w: 32, h: 90 },
+      { x: 582, w: 42, h: 114 },
+    ];
+    for (const tw of towers) {
+      ctx.fillStyle = '#0c1022';
+      ctx.fillRect(base + tw.x, WALK_MIN_Y - tw.h, tw.w, tw.h);
+      // Warm glowing late-night office windows
+      ctx.fillStyle = 'rgba(255, 204, 112, 0.36)';
+      for (let wy = WALK_MIN_Y - tw.h + 8; wy < WALK_MIN_Y - 26; wy += 10) {
+        for (let wx = tw.x + 5; wx < tw.x + tw.w - 7; wx += 8) {
+          if ((wx * 7 + wy * 3) % 5 !== 0) {
+            ctx.fillRect(base + wx, wy, 3, 4);
+          }
+        }
+      }
+    }
+
+    // Iconic 1985 World Trade Center Twin Towers!!
+    const wtcX = base + 174;
+    ctx.fillStyle = '#11162e';
+    ctx.fillRect(wtcX, 34, 30, WALK_MIN_Y - 34);
+    ctx.fillRect(wtcX + 36, 40, 30, WALK_MIN_Y - 40);
+    // North Tower spire antenna
+    ctx.fillStyle = '#263052';
+    ctx.fillRect(wtcX + 14, 10, 2, 24);
+    if (beaconBlink) {
+      ctx.fillStyle = '#ff2a4b';
+      ctx.fillRect(wtcX + 13, 8, 4, 4);
+      ctx.fillRect(wtcX + 50, 36, 3, 3);
+    }
+    // Fine vertical pinstripe windows on Twin Towers
+    ctx.fillStyle = 'rgba(130, 210, 255, 0.25)';
+    for (let y = 46; y < WALK_MIN_Y - 40; y += 7) {
+      ctx.fillRect(wtcX + 4, y, 22, 1.5);
+      ctx.fillRect(wtcX + 40, y, 22, 1.5);
+    }
+
+    // Empire State Building silhouette (uptown beacon)
+    const esbX = base + 362;
+    ctx.fillStyle = '#131833';
+    ctx.fillRect(esbX, 58, 36, WALK_MIN_Y - 58);
+    ctx.fillRect(esbX + 6, 38, 24, 20);
+    ctx.fillRect(esbX + 12, 24, 12, 14);
+    ctx.fillRect(esbX + 17, 6, 2, 18);
+    // Illuminated neon spire crown
+    ctx.fillStyle = neonA;
+    ctx.fillRect(esbX + 12, 26, 12, 3);
+    ctx.fillStyle = neonB;
+    ctx.fillRect(esbX + 7, 40, 22, 2);
+  }
+}
+
+function drawSoHoCastIronStreet(
+  ctx: CanvasRenderingContext2D,
+  stage: StageDef,
+  cameraX: number,
+  tick: number,
+  windowMurderFlash: number,
+  lights: SceneLightAnchor[],
+  shopTriggerX: number | null,
+  shopVisited: boolean
+): void {
+  const pal = STAGE_PALETTES[stage.theme];
+  const blockW = 220;
+  const firstBlock = Math.floor(cameraX / blockW) - 1;
+  const lastBlock = firstBlock + 5;
+
+  for (let b = firstBlock; b <= lastBlock; b++) {
+    const worldX = b * blockW;
+    const sx = Math.round(worldX - cameraX);
+
+    // Special Landmark: MOONDANCE DINER (80 Sixth Ave) at shop trigger on Stage 1!
+    if (stage.theme === 'crosby_soho' && shopTriggerX && Math.abs(worldX + 110 - shopTriggerX) < 120) {
+      drawMoondanceDiner(ctx, sx + 10, tick, lights, !shopVisited);
+      continue;
+    }
+
+    // Classic 19th-Century SoHo Cast-Iron Loft Facade (28 Howard / Crosby / Mercer St)
+    const isBrick = Math.abs(b) % 2 === 1;
+    ctx.fillStyle = isBrick ? '#1e1422' : '#1b2033';
+    ctx.fillRect(sx, 24, blockW - 4, WALK_MIN_Y - 38);
+
+    // Roof cornice + classic NYC wooden rooftop water tower!
+    ctx.fillStyle = '#0e111f';
+    ctx.fillRect(sx - 2, 20, blockW, 7);
+    if (Math.abs(b) % 3 === 0) {
+      ctx.fillStyle = '#181424';
+      ctx.fillRect(sx + 148, 2, 24, 16);
+      ctx.beginPath();
+      ctx.moveTo(sx + 146, 2);
+      ctx.lineTo(sx + 160, -6);
+      ctx.lineTo(sx + 174, 2);
+      ctx.fill();
+      ctx.fillRect(sx + 152, 18, 2, 6);
+      ctx.fillRect(sx + 166, 18, 2, 6);
+    }
+
+    // Corinthian cast-iron vertical columns
+    ctx.fillStyle = isBrick ? '#2b1d30' : '#2a324d';
+    for (let cx = 6; cx < blockW - 10; cx += 48) {
+      ctx.fillRect(sx + cx, 28, 7, WALK_MIN_Y - 42);
+      ctx.fillStyle = 'rgba(255,255,255,0.08)';
+      ctx.fillRect(sx + cx, 28, 1.5, WALK_MIN_Y - 42);
+      ctx.fillStyle = isBrick ? '#2b1d30' : '#2a324d';
+    }
+
+    // Tall arched SoHo loft windows
+    for (let row = 0; row < 2; row++) {
+      const wy = 42 + row * 56;
+      for (let col = 0; col < 4; col++) {
+        const wx = sx + 18 + col * 48;
+        const lit = (Math.abs(b * 7 + col * 3 + row * 5)) % 4 === 0;
+        const isMurderWindow =
+          stage.theme === 'murder_alley' && row === 0 && col === 2 && Math.abs(worldX - 1000) < 280;
+
+        ctx.fillStyle = '#090b14';
+        ctx.fillRect(wx - 2, wy - 2, 30, 42);
+
+        if (isMurderWindow) {
+          // Stage 4: Glowing 2nd-floor Window Murder apartment!!
+          const flashHot = windowMurderFlash > 0.1;
+          ctx.fillStyle = flashHot ? '#ff2a2a' : '#ffcf6e';
+          ctx.fillRect(wx, wy, 26, 38);
+          // Silhouettes of shooter & victim!
+          ctx.fillStyle = '#09040a';
+          ctx.fillRect(wx + 4, wy + 12, 7, 26);
+          ctx.fillRect(wx + 11, wy + 16, 6, 3); // gun arm!
+          ctx.fillRect(wx + 18, wy + (flashHot ? 20 : 14), 6, flashHot ? 18 : 24);
+          lights.push({
+            x: wx + 13,
+            y: wy + 19,
+            radius: flashHot ? 160 : 72,
+            color: flashHot ? '#ff2020' : '#ffae34',
+            intensity: flashHot ? 1.0 : 0.45,
+            anamorphic: flashHot,
+          });
+        } else {
+          ctx.fillStyle = lit ? '#ffbe55' : '#11162a';
+          ctx.fillRect(wx, wy, 26, 38);
+          if (lit) {
+            ctx.fillStyle = 'rgba(255, 240, 190, 0.4)';
+            ctx.fillRect(wx + 2, wy + 2, 22, 16);
+          }
+        }
+        // Window mullions
+        ctx.fillStyle = '#14182a';
+        ctx.fillRect(wx + 12, wy, 2, 38);
+        ctx.fillRect(wx, wy + 18, 26, 2);
+      }
+    }
+
+    // Zigzagging wrought-iron NYC fire escapes!
+    ctx.strokeStyle = '#0b0c16';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(sx + 58, 76, 86, 8);
+    ctx.strokeRect(sx + 58, 132, 86, 8);
+    ctx.beginPath();
+    ctx.moveTo(sx + 134, 84);
+    ctx.lineTo(sx + 74, 132);
+    ctx.moveTo(sx + 140, 84);
+    ctx.lineTo(sx + 80, 132);
+    ctx.stroke();
+
+    // Street-level storefronts & glowing 1985 Neon Signs!
+    ctx.fillStyle = '#0f1220';
+    ctx.fillRect(sx + 14, 150, 190, 44);
+    const signTexts =
+      stage.theme === 'softee_riot'
+        ? ['WANTED: BURGLAR', 'SOHO WATCH', 'CLUB BERLIN']
+        : stage.theme === 'murder_alley'
+        ? ['WANTED: BURGLAR', 'MERCER LOFTS', '24HR DELI']
+        : ['28 HOWARD ST', 'SOHO ART', 'BAGELS & LOFT'];
+    const signLabel = signTexts[Math.abs(b) % signTexts.length];
+    const signColor = Math.abs(b) % 2 === 0 ? pal.neonPrimary : pal.neonSecondary;
+    const flicker = (tick + b * 17) % 140 < 4 ? 0.35 : 1.0;
+
+    ctx.save();
+    ctx.globalAlpha = flicker;
+    ctx.fillStyle = '#070812';
+    ctx.fillRect(sx + 26, 152, 136, 16);
+    ctx.strokeStyle = signColor;
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(sx + 26, 152, 136, 16);
+    drawPixelText(ctx, signLabel, sx + 94, 156, 1, signColor, 'center', '#05060f');
+    ctx.restore();
+
+    lights.push({
+      x: sx + 94,
+      y: 160,
+      radius: 95,
+      color: signColor,
+      intensity: 0.55 * flicker,
+      anamorphic: true,
+    });
+
+    // Plastered "WANTED: SOHO BURGLAR" flyers on Stages 4 & 6!
+    if (stage.theme === 'murder_alley' || stage.theme === 'softee_riot') {
+      ctx.fillStyle = '#f5ecd2';
+      ctx.fillRect(sx + 174, 158, 16, 22);
+      ctx.fillStyle = '#ff284b';
+      ctx.fillRect(sx + 176, 160, 12, 3);
+      ctx.fillStyle = '#181420';
+      ctx.fillRect(sx + 178, 165, 8, 8);
+    }
+
+    // Authentic NYC Green Streetlamp + Green Street Sign (placed cleanly inside block bounds so never clipped!)
+    const lampX = sx + 178;
+    ctx.fillStyle = '#1a2030';
+    ctx.fillRect(lampX - 2, 72, 4, WALK_MIN_Y - 82);
+    ctx.fillRect(lampX - 18, 72, 20, 3);
+    // Authentic NYC Green Street Sign with crisp white border!
+    ctx.fillStyle = '#156e3f';
+    ctx.fillRect(lampX - 33, 106, 66, 12);
+    ctx.strokeStyle = '#d8f5e5';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(lampX - 32, 107, 64, 10);
+    const streetNames = ['HOWARD ST', 'CROSBY ST', 'SPRING ST', 'MERCER ST'];
+    drawPixelText(ctx, streetNames[Math.abs(b) % streetNames.length], lampX, 109, 1, '#ffffff', 'center', null);
+
+    // Glowing Sodium-Vapor Lamp Bulb
+    ctx.fillStyle = '#fff3c4';
+    ctx.fillRect(lampX - 20, 75, 10, 5);
+    lights.push({
+      x: lampX - 15,
+      y: 78,
+      radius: 110,
+      color: pal.lampColor,
+      intensity: 0.72,
+      cone: { spreadX: 95, height: 185 },
+      anamorphic: true,
+    });
+
+    // Iconic Striped Orange & White ConEd Steam Chimney venting steam right out of SoHo asphalt!
+    if (Math.abs(b) % 2 === 0) {
+      const stackX = sx + 150;
+      const stackY = WALK_MIN_Y - 12;
+      for (let s = 0; s < 4; s++) {
+        ctx.fillStyle = s % 2 === 0 ? '#ff6a24' : '#f0f4ff';
+        ctx.fillRect(stackX, stackY - 32 + s * 8, 10, 8);
+      }
+      // Rising volumetric steam puffs tinted by neon
+      for (let i = 0; i < 4; i++) {
+        const phase = ((tick * 0.6 + i * 25 + b * 11) % 100) / 100;
+        ctx.fillStyle = `rgba(185, 210, 255, ${(1 - phase) * 0.22})`;
+        ctx.beginPath();
+        ctx.arc(stackX + 5 + Math.sin(phase * 6) * 8, stackY - 36 - phase * 68, 7 + phase * 18, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+}
+
+function drawMoondanceDiner(
+  ctx: CanvasRenderingContext2D,
+  sx: number,
+  tick: number,
+  lights: SceneLightAnchor[],
+  shopOpen: boolean
+): void {
+  // Authentic 1985 Chrome Art Deco Moondance Diner (80 Sixth Ave)!
+  ctx.fillStyle = '#0c1020';
+  ctx.fillRect(sx, 78, 198, WALK_MIN_Y - 92);
+  // Ribbed stainless steel siding
+  ctx.fillStyle = '#7585a6';
+  ctx.fillRect(sx + 4, 96, 190, 96);
+  ctx.fillStyle = '#b4c5e6';
+  for (let y = 100; y < 188; y += 6) {
+    ctx.fillRect(sx + 6, y, 186, 2);
+  }
+  // Glowing warm diner windows with red vinyl stools!
+  ctx.fillStyle = '#ffcb6b';
+  ctx.fillRect(sx + 14, 114, 118, 42);
+  ctx.fillStyle = '#d62848';
+  for (let x = 22; x < 120; x += 22) {
+    ctx.fillRect(sx + x, 146, 12, 8);
+  }
+  // Glowing entrance doorway
+  ctx.fillStyle = shopOpen ? '#2cf2ff' : '#28324a';
+  ctx.fillRect(sx + 144, 116, 38, 76);
+  ctx.fillStyle = '#121a2e';
+  ctx.fillRect(sx + 148, 120, 30, 68);
+  if (shopOpen) {
+    const pulse = Math.floor(tick / 16) % 2 === 0;
+    drawPixelText(ctx, 'ENTER', sx + 163, 134, 1, pulse ? '#46ff8a' : '#ffffff', 'center', '#05060f');
+    drawPixelText(ctx, 'SHOP', sx + 163, 146, 1, '#ffae34', 'center', '#05060f');
+  }
+  // Iconic Rooftop MOONDANCE DINER Neon Sign + Crescent Moon!
+  ctx.fillStyle = '#090a14';
+  ctx.fillRect(sx + 18, 56, 162, 26);
+  ctx.strokeStyle = '#ff2e88';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(sx + 18, 56, 162, 26);
+  drawPixelText(ctx, 'MOONDANCE DINER', sx + 99, 65, 1, '#ffae34', 'center', '#3b0920');
+
+  lights.push({
+    x: sx + 99,
+    y: 70,
+    radius: 135,
+    color: '#ffae34',
+    intensity: 0.8,
+    anamorphic: true,
+  });
+  lights.push({
+    x: sx + 163,
+    y: 150,
+    radius: 90,
+    color: '#2cf2ff',
+    intensity: 0.65,
+  });
+}
+
+function drawSpringStreetSubway(
+  ctx: CanvasRenderingContext2D,
+  cameraX: number,
+  tick: number,
+  lights: SceneLightAnchor[],
+  shopTriggerX: number | null,
+  shopVisited: boolean
+): void {
+  // Authentic NYC Spring St. Subway (6 Train) white ceramic tiles & green terra-cotta mosaic band!
+  ctx.fillStyle = '#1c2824';
+  ctx.fillRect(0, 0, VIEW_W, WALK_MIN_Y - 12);
+
+  // Tile grid
+  const offTile = -(cameraX % 24);
+  ctx.fillStyle = '#2b3d37';
+  for (let y = 32; y < WALK_MIN_Y - 16; y += 16) {
+    for (let x = offTile - 24; x < VIEW_W + 24; x += 24) {
+      ctx.fillRect(x, y, 22, 14);
+    }
+  }
+
+  // Green & White Mosaic Band + SPRING ST signs!
+  ctx.fillStyle = '#155939';
+  ctx.fillRect(0, 62, VIEW_W, 24);
+  ctx.fillStyle = '#6cffab';
+  ctx.fillRect(0, 62, VIEW_W, 2);
+  ctx.fillRect(0, 84, VIEW_W, 2);
+
+  const colSpacing = 180;
+  const firstCol = Math.floor(cameraX / colSpacing) - 1;
+  for (let c = firstCol; c <= firstCol + 5; c++) {
+    const sx = Math.round(c * colSpacing - cameraX);
+    // Mosaic SPRING ST nameplate
+    ctx.fillStyle = '#0e291c';
+    ctx.fillRect(sx + 32, 65, 108, 18);
+    drawPixelText(ctx, 'SPRING ST (6)', sx + 86, 70, 1, '#eafff0', 'center', '#05140d');
+
+    // Iconic $1.50 MIDNIGHT TOKEN BOOTH!
+    if (Math.abs(c) % 2 === 1) {
+      ctx.fillStyle = '#121d1a';
+      ctx.fillRect(sx + 22, 106, 128, 86);
+      ctx.fillStyle = '#2d473d';
+      ctx.fillRect(sx + 28, 112, 116, 40);
+      // Iron grille bars
+      ctx.fillStyle = '#0b1210';
+      for (let gx = 36; gx < 140; gx += 12) ctx.fillRect(sx + gx, 112, 3, 40);
+      drawPixelText(ctx, 'FARE: $1.50', sx + 86, 160, 1, '#ffe55c', 'center', '#050a08');
+      drawPixelText(ctx, 'AT MIDNIGHT!', sx + 86, 174, 1, '#ff4d6a', 'center', '#050a08');
+    }
+
+    // Shop Newsstand doorway
+    if (shopTriggerX && Math.abs(c * colSpacing + 86 - shopTriggerX) < 95 && !shopVisited) {
+      ctx.fillStyle = '#2cf2ff';
+      ctx.fillRect(sx + 56, 110, 60, 82);
+      ctx.fillStyle = '#0b191a';
+      ctx.fillRect(sx + 60, 114, 52, 74);
+      drawPixelText(ctx, 'NEWS', sx + 86, 130, 1, '#ffe55c', 'center', '#05060f');
+      drawPixelText(ctx, 'SHOP', sx + 86, 144, 1, '#46ff8a', 'center', '#05060f');
+    }
+
+    // Riveted Forest-Green MTA Steel I-Beam
+    ctx.fillStyle = '#133827';
+    ctx.fillRect(sx, 0, 18, WALK_MIN_Y - 12);
+    ctx.fillStyle = '#286348';
+    ctx.fillRect(sx + 3, 0, 4, WALK_MIN_Y - 12);
+
+    // Flickering Sickly-Green Fluorescent Tube!
+    const flicker = (tick + c * 31) % 95 < 5 ? 0.25 : 1.0;
+    ctx.fillStyle = `rgba(180, 255, 215, ${flicker})`;
+    ctx.fillRect(sx + 54, 18, 64, 5);
+    lights.push({
+      x: sx + 86,
+      y: 22,
+      radius: 120,
+      color: '#56ff9b',
+      intensity: 0.72 * flicker,
+      cone: { spreadX: 110, height: 195 },
+      anamorphic: true,
+    });
+  }
+}
+
+function drawTerminalBarBlock(
+  ctx: CanvasRenderingContext2D,
+  cameraX: number,
+  tick: number,
+  lights: SceneLightAnchor[],
+  shopTriggerX: number | null,
+  shopVisited: boolean
+): void {
+  // Terminal Bar (Emerald Pub — 308 Spring St) wood paneling, glowing Wurlitzer jukebox, neon beer signs!
+  const bayW = 210;
+  const first = Math.floor(cameraX / bayW) - 1;
+  for (let b = first; b <= first + 4; b++) {
+    const sx = Math.round(b * bayW - cameraX);
+    ctx.fillStyle = '#241118';
+    ctx.fillRect(sx, 20, bayW - 2, WALK_MIN_Y - 34);
+    // Warm mahogany wainscoting
+    ctx.fillStyle = '#3d1c22';
+    ctx.fillRect(sx + 4, 122, bayW - 10, 72);
+    ctx.fillStyle = '#57282e';
+    ctx.fillRect(sx + 4, 120, bayW - 10, 4);
+
+    // Glowing TERMINAL BAR / SCHAEFER neon window sign
+    const signColor = Math.abs(b) % 2 === 0 ? '#ff3864' : '#ffae34';
+    ctx.fillStyle = '#0d060a';
+    ctx.fillRect(sx + 26, 48, 152, 48);
+    ctx.strokeStyle = signColor;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(sx + 30, 52, 144, 40);
+    drawPixelText(
+      ctx,
+      Math.abs(b) % 2 === 0 ? 'TERMINAL BAR' : '308 SPRING ST',
+      sx + 102,
+      68,
+      1,
+      signColor,
+      'center',
+      '#1a050b'
+    );
+
+    lights.push({
+      x: sx + 102,
+      y: 72,
+      radius: 125,
+      color: signColor,
+      intensity: 0.75,
+      anamorphic: true,
+    });
+
+    // Wurlitzer 1960s Jukebox (Julie's obsession!)
+    if (Math.abs(b) % 2 === 1) {
+      const jx = sx + 74;
+      ctx.fillStyle = '#1c0f16';
+      ctx.fillRect(jx, 126, 48, 66);
+      const pulse = tick % 20 < 10 ? '#ff2e88' : '#2cf2ff';
+      ctx.strokeStyle = pulse;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(jx + 24, 150, 20, Math.PI, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#ffe58f';
+      ctx.fillRect(jx + 10, 152, 28, 18);
+    }
+
+    // Shop Counter Door
+    if (shopTriggerX && Math.abs(b * bayW + 102 - shopTriggerX) < 105 && !shopVisited) {
+      ctx.fillStyle = '#ffae34';
+      ctx.fillRect(sx + 132, 118, 54, 76);
+      ctx.fillStyle = '#16090e';
+      ctx.fillRect(sx + 136, 122, 46, 68);
+      drawPixelText(ctx, 'TOM\'S', sx + 159, 138, 1, '#ffae34', 'center', '#05060f');
+      drawPixelText(ctx, 'BAR', sx + 159, 152, 1, '#46ff8a', 'center', '#05060f');
+    }
+  }
+}
+
+function drawClubBerlinInterior(
+  ctx: CanvasRenderingContext2D,
+  cameraX: number,
+  tick: number,
+  spotlightX: number,
+  lights: SceneLightAnchor[],
+  shopTriggerX: number | null,
+  shopVisited: boolean
+): void {
+  // Underground concrete arches + Club Berlin neon + Elevated Spotlight Catwalk with Martin Scorsese's cameo!!
+  ctx.fillStyle = '#0e0717';
+  ctx.fillRect(0, 0, VIEW_W, WALK_MIN_Y - 12);
+
+  const bayW = 190;
+  const first = Math.floor(cameraX / bayW) - 1;
+  for (let b = first; b <= first + 4; b++) {
+    const sx = Math.round(b * bayW - cameraX);
+    ctx.fillStyle = '#190e29';
+    ctx.fillRect(sx + 8, 28, bayW - 16, WALK_MIN_Y - 40);
+    // Graffiti & punk posters
+    ctx.fillStyle = '#ff1f9b';
+    ctx.fillRect(sx + 26, 98, 56, 26);
+    drawPixelText(ctx, 'MOHAWK', sx + 54, 107, 1, '#090412', 'center', null);
+
+    ctx.fillStyle = '#00f0ff';
+    ctx.fillRect(sx + 104, 108, 62, 22);
+    drawPixelText(ctx, 'BERLIN', sx + 135, 115, 1, '#090412', 'center', null);
+
+    // Coat Check Shop doorway
+    if (shopTriggerX && Math.abs(b * bayW + 95 - shopTriggerX) < 95 && !shopVisited) {
+      ctx.fillStyle = '#ff1f9b';
+      ctx.fillRect(sx + 66, 118, 60, 74);
+      ctx.fillStyle = '#0b0512';
+      ctx.fillRect(sx + 70, 122, 52, 66);
+      drawPixelText(ctx, 'COAT', sx + 96, 138, 1, '#2cf2ff', 'center', '#05060f');
+      drawPixelText(ctx, 'SHOP', sx + 96, 152, 1, '#ffae34', 'center', '#05060f');
+    }
+
+    // Strobe ceiling rig
+    const strobe = (tick + b * 13) % 24 < 6;
+    const strobeCol = Math.abs(b) % 2 === 0 ? '#ff1f9b' : '#00f0ff';
+    ctx.fillStyle = strobe ? '#ffffff' : strobeCol;
+    ctx.fillRect(sx + 78, 12, 30, 6);
+    lights.push({
+      x: sx + 93,
+      y: 16,
+      radius: strobe ? 145 : 90,
+      color: strobeCol,
+      intensity: strobe ? 0.9 : 0.45,
+      anamorphic: strobe,
+    });
+  }
+
+  // Elevated Spotlight Catwalk with Martin Scorsese's Cameo Silhouette!
+  ctx.fillStyle = '#080410';
+  ctx.fillRect(0, 32, VIEW_W, 8);
+  // Pulsing background mosh-pit silhouettes bouncing to 185 BPM hardcore punk!
+  ctx.fillStyle = '#0c0516';
+  for (let i = 0; i < 18; i++) {
+    const px = ((i * 42 - cameraX * 0.5) % (VIEW_W + 60) + VIEW_W + 60) % (VIEW_W + 60) - 30;
+    const bounce = Math.abs(Math.sin(tick * 0.24 + i * 1.3)) * 8;
+    ctx.beginPath();
+    ctx.arc(px, 168 - bounce, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillRect(px - 8, 175 - bounce, 16, 26);
+    // Spiked punk mohawks in crowd
+    if (i % 2 === 0) {
+      ctx.fillStyle = i % 4 === 0 ? '#ff1f9b' : '#00f0ff';
+      ctx.fillRect(px - 2, 155 - bounce, 4, 8);
+      ctx.fillStyle = '#0c0516';
+    }
+  }
+  // Sweeping neon club laser beams!
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const laserAng = Math.sin(tick * 0.04) * 150;
+  ctx.strokeStyle = 'rgba(0, 240, 255, 0.32)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(90, 34);
+  ctx.lineTo(260 + laserAng, 210);
+  ctx.moveTo(550, 34);
+  ctx.lineTo(380 - laserAng, 210);
+  ctx.stroke();
+  ctx.restore();
+
+  const boothX = 320;
+  ctx.fillStyle = '#140b22';
+  ctx.fillRect(boothX - 28, 8, 56, 26);
+  // Scorsese cameo silhouette (glasses + beard + spotlight housing!)
+  ctx.fillStyle = '#05020a';
+  ctx.beginPath();
+  ctx.arc(boothX - 6, 18, 6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillRect(boothX - 12, 23, 12, 10);
+  // Spotlight projector pointing toward sweeping spotlightX
+  ctx.fillStyle = '#fff9d6';
+  ctx.beginPath();
+  ctx.arc(boothX + 10, 26, 6, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Add sweeping volumetric spotlight cone!
+  lights.push({
+    x: spotlightX,
+    y: 44,
+    radius: 175,
+    color: '#fff4c2',
+    intensity: 0.92,
+    cone: { spreadX: 120, height: 270 },
+    anamorphic: true,
+  });
+}

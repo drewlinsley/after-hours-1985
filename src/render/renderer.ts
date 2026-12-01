@@ -1,0 +1,240 @@
+import { VIEW_H, VIEW_W } from '../game/constants';
+import type { GameEngine } from '../game/engine';
+import { drawStageBackground } from './backgrounds';
+import { drawFighter, drawProp, drawVehicleHazard } from './characterArt';
+import {
+  drawCharSelectScreen,
+  drawCutsceneScreen,
+  drawEgoChoiceScreen,
+  drawEndingOrGameOverScreen,
+  drawPrologueTypingScreen,
+  drawShopScreen,
+  drawTitleScreen,
+} from './cutsceneArt';
+import { drawFinaleStage } from './finaleRenderer';
+import { drawArcadeHUD, drawWorldOverlays } from './hud';
+import { AkiraLightingPipeline } from './lighting';
+import { STAGE_PALETTES } from './palette';
+
+export class GameRenderer {
+  private ctx: CanvasRenderingContext2D;
+  private lighting: AkiraLightingPipeline;
+  public bloomEnabled = true;
+
+  constructor(canvas: HTMLCanvasElement) {
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('2D canvas context unavailable');
+    this.ctx = ctx;
+    this.ctx.imageSmoothingEnabled = false;
+    this.lighting = new AkiraLightingPipeline();
+  }
+
+  public render(engine: GameEngine): void {
+    const ctx = this.ctx;
+    ctx.imageSmoothingEnabled = false;
+
+    switch (engine.mode) {
+      case 'TITLE':
+        drawTitleScreen(ctx, engine);
+        return;
+      case 'CHAR_SELECT':
+        drawCharSelectScreen(ctx, engine);
+        return;
+      case 'PROLOGUE_TYPING':
+        drawPrologueTypingScreen(ctx, engine);
+        return;
+      case 'CUTSCENE':
+        drawCutsceneScreen(ctx, engine);
+        return;
+      case 'EGO_CHOICE':
+        drawEgoChoiceScreen(ctx, engine);
+        return;
+      case 'CONTINUE':
+      case 'GAME_OVER':
+      case 'ENDING':
+        drawEndingOrGameOverScreen(ctx, engine);
+        return;
+      case 'FINALE': {
+        ctx.save();
+        if (engine.screenShake > 0.3) {
+          ctx.translate(
+            Math.round((Math.random() - 0.5) * engine.screenShake * 2),
+            Math.round((Math.random() - 0.5) * engine.screenShake * 2)
+          );
+        }
+        drawFinaleStage(ctx, engine);
+        drawWorldOverlays(ctx, engine, 0);
+        ctx.restore();
+        drawArcadeHUD(ctx, engine);
+        return;
+      }
+      case 'PLAYING':
+      case 'SHOP':
+      case 'STAGE_CLEAR':
+        this.renderActiveGameplay(ctx, engine);
+        if (engine.mode === 'SHOP') {
+          drawShopScreen(ctx, engine);
+        }
+        return;
+    }
+  }
+
+  private renderActiveGameplay(ctx: CanvasRenderingContext2D, engine: GameEngine): void {
+    const stage = engine.currentStage;
+    const pal = STAGE_PALETTES[stage.theme];
+    const camX = Math.round(engine.cameraX);
+
+    ctx.save();
+    if (engine.screenShake > 0.3) {
+      ctx.translate(
+        Math.round((Math.random() - 0.5) * engine.screenShake * 2),
+        Math.round((Math.random() - 0.5) * engine.screenShake * 2)
+      );
+    }
+
+    // Pass 1: Authentic 1985 NYC / SoHo Parallax Architecture & Light Anchors
+    const lights = drawStageBackground(
+      ctx,
+      stage,
+      camX,
+      engine.tick,
+      engine.windowMurderFlash,
+      engine.spotlightX,
+      engine.shopVisited
+    );
+
+    // Add dynamic glowing anchors for burning barrels & player Panic Specials!
+    for (const p of engine.props) {
+      if (p.kind === 'flame_barrel') {
+        lights.push({
+          x: p.x - camX,
+          y: p.y - 36,
+          radius: 105,
+          color: '#ff6e24',
+          intensity: 0.75 + Math.sin(engine.tick * 0.35 + p.x) * 0.12,
+        });
+      }
+    }
+    for (const f of engine.fighters) {
+      if (f.state === 'special') {
+        lights.push({
+          x: f.x - camX,
+          y: f.y - 36,
+          radius: 140,
+          color: '#2cf2ff',
+          intensity: 0.95,
+          anamorphic: true,
+        });
+      }
+    }
+
+    // Pass 2: Wet-Asphalt Mirror Reflections of Neon Signs & Fighters
+    this.lighting.drawWetReflections(ctx, stage, engine.fighters, lights, camX, engine.tick);
+
+    // Pass 3: Ground Shadows + Y-Depth-Sorted Fighters, Props & Vehicles
+    const renderList: Array<{ y: number; draw: () => void }> = [];
+
+    for (const f of engine.fighters) {
+      const sx = f.x - camX;
+      if (sx < -90 || sx > VIEW_W + 90) continue;
+      renderList.push({
+        y: f.y,
+        draw: () => {
+          // Elliptical ground shadow that shrinks slightly as fighter jumps!
+          const shadowScale = Math.max(0.45, 1 - f.z / 130);
+          ctx.fillStyle = 'rgba(4, 5, 12, 0.55)';
+          ctx.beginPath();
+          ctx.ellipse(Math.round(sx), Math.round(f.y + 2), 18 * shadowScale, 6 * shadowScale, 0, 0, Math.PI * 2);
+          ctx.fill();
+          drawFighter(ctx, f, sx, f.y, pal.rimTint);
+        },
+      });
+    }
+
+    for (const p of engine.props) {
+      const sx = p.x - camX;
+      if (sx < -60 || sx > VIEW_W + 60) continue;
+      renderList.push({
+        y: p.y,
+        draw: () => {
+          ctx.fillStyle = 'rgba(4, 5, 12, 0.45)';
+          ctx.beginPath();
+          ctx.ellipse(Math.round(sx), Math.round(p.y + 1), 10, 4, 0, 0, Math.PI * 2);
+          ctx.fill();
+          drawProp(ctx, p, sx, p.y);
+        },
+      });
+    }
+
+    for (const h of engine.hazards) {
+      const sx = h.x - camX;
+      renderList.push({
+        y: h.y,
+        draw: () => {
+          drawVehicleHazard(ctx, h, sx, h.y, engine.tick);
+        },
+      });
+    }
+
+    renderList.sort((a, b) => a.y - b.y);
+    for (const item of renderList) item.draw();
+
+    // Particles (hit sparks, plaster bagel shards, steam, shockwave rings!)
+    for (const pt of engine.particles) {
+      const sx = pt.x - camX;
+      const sy = pt.y - pt.z;
+      ctx.save();
+      ctx.globalAlpha = pt.alpha;
+      if (pt.kind === 'ring') {
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = pt.color;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.ellipse(sx, sy, pt.size, pt.size * 0.48, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (pt.kind === 'smoke') {
+        ctx.fillStyle = pt.color;
+        ctx.beginPath();
+        ctx.arc(sx, sy, pt.size, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        if (pt.kind === 'spark') ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = pt.color;
+        ctx.fillRect(Math.round(sx - pt.size / 2), Math.round(sy - pt.size / 2), pt.size, pt.size);
+      }
+      ctx.restore();
+    }
+
+    // Passes 4 & 5: Akira Dynamic Shadow Map + Volumetric Cones + Red Taillight Ribbons + Anamorphic Bloom!
+    this.lighting.compositeDynamicLighting(
+      ctx,
+      stage,
+      lights,
+      engine.hazards,
+      engine.lightTrails,
+      camX,
+      engine.tick,
+      engine.windowMurderFlash,
+      this.bloomEnabled
+    );
+
+    // Pass 6: Multi-Depth Atmospheric Rain & Puddle Ripples
+    this.lighting.drawAtmosphericRain(ctx, stage.rainIntensity, camX, engine.tick);
+
+    // Screen Flash (gunshots, plaster shatter)
+    if (engine.screenFlashAlpha > 0.01) {
+      ctx.fillStyle = engine.screenFlashColor;
+      ctx.globalAlpha = engine.screenFlashAlpha;
+      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+      ctx.globalAlpha = 1;
+    }
+
+    // Floating Damage Numbers & River City Ransom Speech Bubbles
+    drawWorldOverlays(ctx, engine, camX);
+
+    ctx.restore();
+
+    // Top-Level Arcade HUD
+    drawArcadeHUD(ctx, engine);
+  }
+}
