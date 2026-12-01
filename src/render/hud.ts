@@ -115,16 +115,15 @@ export function drawArcadeHUD(ctx: CanvasRenderingContext2D, engine: GameEngine)
     drawPlayerHudPanel(ctx, p, pos.x, 4, compact);
   });
 
-  // If 1P solo, show classic Konami "2P PRESS JOIN / ONLINE CO-OP" invite on top-right!
+  // Show steady Stage Landmark & Mode/Credits cleanly on top-right (no distracting flashing!)
   if (players.length === 1 && engine.mode === 'PLAYING') {
-    const blink = Math.floor(engine.tick / 28) % 2 === 0;
     drawPixelText(
       ctx,
-      blink ? '2P: NUMPAD 0 OR ONLINE CO-OP' : `STAGE ${engine.stageIndex + 1} · ${engine.currentStage.landmark}`,
+      `STAGE ${engine.stageIndex + 1} · ${engine.currentStage.landmark}`,
       VIEW_W - 10,
       16,
       1,
-      blink ? '#2cf2ff' : '#96a4cc',
+      '#96a4cc',
       'right',
       '#05060f'
     );
