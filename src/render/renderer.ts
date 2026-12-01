@@ -237,6 +237,20 @@ export class GameRenderer {
       this.bloomEnabled
     );
 
+    // Subtle Psychedelic Fever Dream Shimmer Overlay!
+    if (engine.feverDream) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const huePulse = 0.065 + Math.sin(engine.tick * 0.045) * 0.035;
+      const feverGrad = ctx.createLinearGradient(0, 44, VIEW_W, VIEW_H);
+      feverGrad.addColorStop(0, `rgba(255, 46, 155, ${huePulse.toFixed(3)})`);
+      feverGrad.addColorStop(0.5, `rgba(140, 40, 255, ${(huePulse * 0.72).toFixed(3)})`);
+      feverGrad.addColorStop(1, `rgba(44, 242, 255, ${huePulse.toFixed(3)})`);
+      ctx.fillStyle = feverGrad;
+      ctx.fillRect(0, 44, VIEW_W, VIEW_H - 44);
+      ctx.restore();
+    }
+
     // Pass 6: Multi-Depth Atmospheric Rain & Puddle Ripples
     this.lighting.drawAtmosphericRain(ctx, stage.rainIntensity, camX, engine.tick);
 

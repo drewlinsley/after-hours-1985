@@ -122,7 +122,18 @@ export function drawArcadeHUD(ctx: CanvasRenderingContext2D, engine: GameEngine)
       'right',
       '#05060f'
     );
-    drawPixelText(ctx, `CREDITS: ${engine.credits}`, VIEW_W - 10, 29, 1, '#ffae34', 'right', '#05060f');
+    const diff = engine.difficultyConfig;
+    const modeTag = engine.feverDream ? `FEVER #${engine.feverDream.seed}` : diff.shortLabel;
+    drawPixelText(
+      ctx,
+      `${modeTag}  ·  CREDITS: ${engine.credits}`,
+      VIEW_W - 10,
+      29,
+      1,
+      diff.color,
+      'right',
+      '#05060f'
+    );
   }
 
   // Boss Health Bar(s) at bottom of screen!

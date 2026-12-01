@@ -379,9 +379,14 @@ function bootstrap(): void {
     const cy = ((e.clientY - rect.top) / rect.height) * VIEW_H;
 
     if (engine.mode === 'TITLE') {
-      if (cx >= 160 && cx <= 480 && cy >= 158 && cy <= 242) {
-        const idx = Math.max(0, Math.min(2, Math.floor((cy - 160) / 24)));
+      if (cx >= 122 && cx <= 518 && cy >= 150 && cy <= 244) {
+        const idx = Math.max(0, Math.min(3, Math.floor((cy - 154) / 22)));
         engine.titleCursor = idx;
+        if (idx === 1) {
+          // Clicking left half of difficulty row goes backward, right half goes forward!
+          engine.cycleDifficulty(cx < 320 ? -1 : 1);
+          return;
+        }
       }
       input.injectPress(0, BTN_START);
     } else if (engine.mode === 'CHAR_SELECT') {

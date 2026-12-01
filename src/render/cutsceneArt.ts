@@ -1,8 +1,8 @@
 import { VIEW_H, VIEW_W } from '../game/constants';
-import { EGO_ENCOUNTERS, getEgoLabel, PROLOGUE_BRAGS } from '../game/egoChoices';
+import { getEgoLabel, PROLOGUE_BRAGS } from '../game/egoChoices';
 import type { GameEngine } from '../game/engine';
 import { SHOPS } from '../game/shop';
-import { CUTSCENES, PLAYABLE_HEROES } from '../game/story';
+import { PLAYABLE_HEROES } from '../game/story';
 import type { CutscenePanel, PlayableId } from '../game/types';
 import { drawFighter } from './characterArt';
 import { drawCinematicArtwork, type CutsceneArtKey } from './cutsceneImages';
@@ -181,28 +181,44 @@ export function drawTitleScreen(ctx: CanvasRenderingContext2D, engine: GameEngin
     '#05060f'
   );
 
-  // Menu Panel
-  ctx.fillStyle = 'rgba(8, 10, 24, 0.9)';
-  ctx.fillRect(150, 150, 340, 92);
-  ctx.strokeStyle = '#2cf2ff';
+  // Menu Panel (4 rows: Start, Difficulty Mode Selector, Fighter Select, Online Co-op!)
+  const diff = engine.difficultyConfig;
+  ctx.fillStyle = 'rgba(8, 10, 24, 0.92)';
+  ctx.fillRect(122, 146, 396, 118);
+  ctx.strokeStyle = engine.difficulty === 'fever_dream' ? '#ff2e88' : '#2cf2ff';
   ctx.lineWidth = 2;
-  ctx.strokeRect(150, 150, 340, 92);
+  ctx.strokeRect(122, 146, 396, 118);
 
   const items = [
-    'START NIGHT  (1P PAUL CAMPAIGN)',
-    'SELECT FIGHTER  (PAUL / KIKI / HORST / PEPE)',
-    'WEB ONLINE CO-OP  (2-4 PLAYERS)',
+    { label: 'START NIGHT  (1P PAUL CAMPAIGN)', color: null },
+    { label: `DIFFICULTY: < ${diff.label} >`, color: diff.color },
+    { label: 'SELECT FIGHTER  (PAUL / KIKI / HORST / PEPE)', color: null },
+    { label: 'WEB ONLINE CO-OP  (2-4 PLAYERS)', color: null },
   ];
-  items.forEach((label, idx) => {
-    const y = 164 + idx * 24;
+  items.forEach((item, idx) => {
+    const y = 158 + idx * 22;
     const sel = engine.titleCursor === idx;
     if (sel) {
-      ctx.fillStyle = 'rgba(255, 46, 136, 0.3)';
-      ctx.fillRect(158, y - 5, 324, 18);
-      drawPixelText(ctx, '>', 166, y, 1, '#ffae34', 'left', '#05060f');
+      ctx.fillStyle = idx === 1 ? hexWithAlpha(diff.color, 0.24) : 'rgba(255, 46, 136, 0.3)';
+      ctx.fillRect(130, y - 4, 380, 17);
+      drawPixelText(ctx, '>', 138, y, 1, '#ffae34', 'left', '#05060f');
     }
-    drawPixelText(ctx, label, 180, y, 1, sel ? '#ffffff' : '#96a4cc', 'left', '#05060f');
+    drawPixelText(
+      ctx,
+      item.label,
+      152,
+      y,
+      1,
+      item.color ? item.color : sel ? '#ffffff' : '#96a4cc',
+      'left',
+      '#05060f'
+    );
   });
+
+  // Live Difficulty Explanation Strip inside bottom of menu card!
+  ctx.fillStyle = 'rgba(4, 6, 16, 0.85)';
+  ctx.fillRect(130, 244, 380, 15);
+  drawPixelText(ctx, diff.tagline, VIEW_W / 2, 248, 1, diff.color, 'center', null);
 
   if (Math.floor(t / 24) % 2 === 0) {
     drawPixelText(
@@ -416,7 +432,7 @@ export function drawPrologueTypingScreen(ctx: CanvasRenderingContext2D, engine: 
 }
 
 export function drawCutsceneScreen(ctx: CanvasRenderingContext2D, engine: GameEngine): void {
-  const cs = engine.cutsceneId ? CUTSCENES[engine.cutsceneId] : null;
+  const cs = engine.getCutsceneDef(engine.cutsceneId);
   if (!cs) return;
   const panel = cs.panels[engine.cutscenePanelIndex];
   if (!panel) return;
@@ -439,8 +455,17 @@ export function drawCutsceneScreen(ctx: CanvasRenderingContext2D, engine: GameEn
 
   // Location, Clock & Scene Progress Tag
   ctx.fillStyle = 'rgba(6, 8, 18, 0.9)';
-  ctx.fillRect(26, 20, 360, 18);
+  ctx.fillRect(26, 20, 386, 18);
   drawPixelText(ctx, `${panel.clock}  ·  ${panel.location}`, 34, 25, 1, panel.accentColor, 'left', null);
+
+  if (engine.feverDream) {
+    ctx.fillStyle = 'rgba(42, 6, 30, 0.92)';
+    ctx.fillRect(420, 20, 122, 18);
+    ctx.strokeStyle = '#ff2e88';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(420, 20, 122, 18);
+    drawPixelText(ctx, `FEVER RIFF #${engine.feverDream.seed}`, 481, 25, 1, '#ff77c4', 'center', null);
+  }
 
   ctx.fillStyle = 'rgba(6, 8, 18, 0.9)';
   ctx.fillRect(548, 20, 66, 18);
@@ -722,7 +747,7 @@ function drawCutsceneRain(
 }
 
 export function drawEgoChoiceScreen(ctx: CanvasRenderingContext2D, engine: GameEngine): void {
-  const enc = engine.egoEncounterId ? EGO_ENCOUNTERS[engine.egoEncounterId] : null;
+  const enc = engine.getEgoEncounterDef(engine.egoEncounterId);
   if (!enc) return;
 
   ctx.fillStyle = '#080714';
@@ -1008,11 +1033,11 @@ export function drawEndingOrGameOverScreen(ctx: CanvasRenderingContext2D, engine
     );
     drawPixelText(
       ctx,
-      `FINAL WALLET: $${(engine.walletCents / 100).toFixed(2)}   ·   LOST $20: YES   ·   PLASTERED: YES`,
+      `MODE: ${engine.difficultyConfig.shortLabel}${engine.feverDream ? ` #${engine.feverDream.seed}` : ''}  ·  WALLET: $${(engine.walletCents / 100).toFixed(2)}`,
       VIEW_W / 2,
       128,
       1,
-      '#2cf2ff',
+      engine.difficultyConfig.color,
       'center',
       null
     );

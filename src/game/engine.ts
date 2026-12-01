@@ -21,13 +21,22 @@ import {
   START_WALLET_CENTS,
   VIEW_W,
 } from './constants';
+import {
+  DIFFICULTIES,
+  DIFFICULTY_ORDER,
+  type DifficultyConfig,
+  type DifficultyId,
+} from './difficulty';
 import { EGO_ENCOUNTERS, getEgoLabel, PROLOGUE_BRAGS } from './egoChoices';
+import { generateFeverDreamRun, type FeverDreamRun } from './feverDream';
 import { createFinaleState, stepFinale, type FinaleState } from './finale';
 import { SHOPS } from './shop';
 import { STAGES } from './stages';
 import { CUTSCENES, pickKoBark, PLAYABLE_HEROES } from './story';
 import type {
+  CutsceneDef,
   DamageNumber,
+  EgoEncounterDef,
   EnemyArchetype,
   Fighter,
   GameMode,
@@ -147,14 +156,51 @@ export class GameEngine {
   // Playable Stage 7 Finale
   public finale: FinaleState | null = null;
 
+  // Difficulty Mode & Live Procedural Fever Dream Story Run!
+  public difficulty: DifficultyId = 'normal';
+  public feverDream: FeverDreamRun | null = null;
+
   private idSeq = 1;
   private activeSlotConfigs: PlayerSlotConfig[] = [{ slot: 0, charId: 'paul' }];
   private currentMusic = 'title';
 
   public nextId = (): string => `e${this.idSeq++}`;
 
+  public get difficultyConfig(): DifficultyConfig {
+    return DIFFICULTIES[this.difficulty];
+  }
+
+  public setDifficulty(id: DifficultyId): void {
+    this.difficulty = id;
+    if (id !== 'fever_dream') {
+      this.feverDream = null;
+    }
+  }
+
+  public cycleDifficulty(delta: 1 | -1): void {
+    const idx = DIFFICULTY_ORDER.indexOf(this.difficulty);
+    const nextIdx = (idx + delta + DIFFICULTY_ORDER.length) % DIFFICULTY_ORDER.length;
+    this.difficulty = DIFFICULTY_ORDER[nextIdx];
+    this.pendingEvents.push({ type: 'sfx', sfx: this.difficulty === 'fever_dream' ? 'ego_unhinged' : 'pickup' });
+  }
+
+  public get activeStages(): StageDef[] {
+    return this.feverDream ? this.feverDream.stages : STAGES;
+  }
+
   public get currentStage(): StageDef {
-    return STAGES[Math.min(this.stageIndex, STAGES.length - 1)];
+    const list = this.activeStages;
+    return list[Math.min(this.stageIndex, list.length - 1)];
+  }
+
+  public getCutsceneDef(id: string | null): CutsceneDef | null {
+    if (!id) return null;
+    return this.feverDream?.cutscenes[id] ?? CUTSCENES[id] ?? null;
+  }
+
+  public getEgoEncounterDef(id: string | null): EgoEncounterDef | null {
+    if (!id) return null;
+    return this.feverDream?.egoEncounters[id] ?? EGO_ENCOUNTERS[id] ?? null;
   }
 
   public getClockText(): string {
@@ -180,13 +226,21 @@ export class GameEngine {
     return out;
   }
 
-  public startNewCampaign(slots: PlayerSlotConfig[], startStageIndex = 0, skipPrologue = false): void {
+  public startNewCampaign(
+    slots: PlayerSlotConfig[],
+    startStageIndex = 0,
+    skipPrologue = false,
+    feverSeed?: number
+  ): void {
+    const diff = this.difficultyConfig;
+    this.feverDream = diff.randomizeStory ? generateFeverDreamRun(STAGES, feverSeed) : null;
+
     this.activeSlotConfigs = slots.length > 0 ? slots : [{ slot: 0, charId: 'paul' }];
     this.score = 0;
-    this.walletCents = START_WALLET_CENTS;
+    this.walletCents = diff.startWalletCents ?? START_WALLET_CENTS;
     this.credits = START_CREDITS;
     this.egoMultiplier = 1.0;
-    this.crazyAggro = 0;
+    this.crazyAggro = Math.max(0, diff.aggroBonus);
     this.egoAuditLog = [];
     this.stageIndex = startStageIndex;
     this.finale = null;
@@ -203,7 +257,7 @@ export class GameEngine {
       this.prologuePicked = false;
       this.prologueTypedChars = 0;
       this.prologueDoneTimer = 0;
-      this.emitMusic('mozart');
+      this.emitMusic(diff.randomizeStory ? 'once_in_a_lifetime' : 'mozart');
     }
   }
 
@@ -261,7 +315,7 @@ export class GameEngine {
       atk: def.atk,
       speed: def.speed,
       grit: def.grit,
-      lives: START_LIVES,
+      lives: this.difficultyConfig.startLives ?? START_LIVES,
       state: 'idle',
       stateTimer: 0,
       animTime: 0,
@@ -299,11 +353,13 @@ export class GameEngine {
     customName?: string
   ): Fighter {
     const base = ENEMY_STATS[archetype];
+    const diff = this.difficultyConfig;
     const playerCount = Math.max(1, this.fighters.filter((f) => f.team === 'player').length);
-    // Scale boss & enemy HP cleanly for 2-4P online co-op!
+    // Scale boss & enemy HP cleanly for 2-4P online co-op + selected Difficulty Mode!
     const coopScale = 1 + (playerCount - 1) * (isBoss ? 0.55 : 0.22);
     const aggroScale = 1 + this.crazyAggro * 0.04;
-    const scaledHp = Math.round(base.hp * coopScale * aggroScale);
+    const scaledHp = Math.max(12, Math.round(base.hp * coopScale * aggroScale * diff.enemyHpMult));
+    const scaledAtk = Math.max(4, Math.round(base.atk * diff.enemyDmgMult));
 
     return {
       id: this.nextId(),
@@ -322,8 +378,8 @@ export class GameEngine {
       maxHp: scaledHp,
       panic: 0,
       maxPanic: 100,
-      atk: base.atk,
-      speed: base.speed,
+      atk: scaledAtk,
+      speed: base.speed * (diff.aggroBonus > 0 ? 1.08 : diff.aggroBonus < 0 ? 0.92 : 1.0),
       grit: base.grit,
       lives: 1,
       state: 'idle',
@@ -400,9 +456,9 @@ export class GameEngine {
     // Spawn stage props
     this.props = st.props.map((sp) => this.createProp(sp.kind, sp.x, sp.y, sp.dropKind));
 
-    if (playIntroCutscene && CUTSCENES[st.introCutsceneId]) {
+    if (playIntroCutscene && this.getCutsceneDef(st.introCutsceneId)) {
       this.startCutscene(st.introCutsceneId, () => {
-        if (st.egoEncounterId && EGO_ENCOUNTERS[st.egoEncounterId] && stageIndex === 0) {
+        if (st.egoEncounterId && this.getEgoEncounterDef(st.egoEncounterId) && stageIndex === 0) {
           this.startEgoEncounter(st.egoEncounterId);
         } else {
           this.mode = 'PLAYING';
@@ -495,7 +551,7 @@ export class GameEngine {
   }
 
   public startCutscene(cutsceneId: string, onDone: () => void): void {
-    const cs = CUTSCENES[cutsceneId];
+    const cs = this.getCutsceneDef(cutsceneId);
     if (!cs) {
       onDone();
       return;
@@ -512,7 +568,7 @@ export class GameEngine {
   }
 
   public startEgoEncounter(encounterId: string): void {
-    if (!EGO_ENCOUNTERS[encounterId]) {
+    if (!this.getEgoEncounterDef(encounterId)) {
       this.mode = 'PLAYING';
       this.emitMusic(this.currentStage.musicTrack);
       return;
@@ -634,20 +690,28 @@ export class GameEngine {
     switch (this.mode) {
       case 'TITLE': {
         this.emitMusic('title');
-        if (p0.pressed & BTN_UP) {
-          this.titleCursor = (this.titleCursor + 2) % 3;
+        if (p0.pressed & BTN_LEFT) {
+          this.cycleDifficulty(-1);
+        } else if (p0.pressed & BTN_RIGHT) {
+          this.cycleDifficulty(1);
+        } else if (p0.pressed & BTN_UP) {
+          this.titleCursor = (this.titleCursor + 3) % 4;
           this.pendingEvents.push({ type: 'sfx', sfx: 'pickup' });
         } else if (p0.pressed & BTN_DOWN) {
-          this.titleCursor = (this.titleCursor + 1) % 3;
+          this.titleCursor = (this.titleCursor + 1) % 4;
           this.pendingEvents.push({ type: 'sfx', sfx: 'pickup' });
         } else if (p0.pressed & (BTN_START | BTN_ATTACK | BTN_JUMP)) {
+          if (this.titleCursor === 1) {
+            // Confirming on Difficulty row cycles difficulty cleanly!
+            this.cycleDifficulty(1);
+            return;
+          }
           this.pendingEvents.push({ type: 'sfx', sfx: 'coin' });
           if (this.titleCursor === 0) {
             this.startNewCampaign([{ slot: 0, charId: 'paul' }], 0, false);
-          } else if (this.titleCursor === 1) {
+          } else if (this.titleCursor === 2) {
             this.mode = 'CHAR_SELECT';
           } else {
-            // Signaled to open Online Co-op UI via main.ts listener or fallback solo start
             this.pendingEvents.push({ type: 'bubble', text: 'OPEN_ONLINE_MODAL' });
           }
         }
@@ -694,15 +758,15 @@ export class GameEngine {
         this.stageClearTimer--;
         if (this.stageClearTimer <= 0 || (p0.pressed & (BTN_START | BTN_ATTACK))) {
           const finishedStage = this.currentStage;
-          if (this.stageIndex + 1 < STAGES.length) {
-            // Trigger stage-end Ego Choice before entering the next SoHo nightmare!
+          const stages = this.activeStages;
+          if (this.stageIndex + 1 < stages.length) {
             const nextIdx = this.stageIndex + 1;
-            const egoId = STAGES[nextIdx].egoEncounterId;
-            if (egoId && EGO_ENCOUNTERS[egoId] && finishedStage.index < STAGES.length - 1) {
+            const egoId = stages[nextIdx].egoEncounterId;
+            if (egoId && this.getEgoEncounterDef(egoId) && finishedStage.index < stages.length - 1) {
               this.beginStage(nextIdx, true);
               const prevAfter = this.afterCutsceneAction;
               this.afterCutsceneAction = () => {
-                if (egoId && EGO_ENCOUNTERS[egoId]) {
+                if (egoId && this.getEgoEncounterDef(egoId)) {
                   this.startEgoEncounter(egoId);
                 } else {
                   prevAfter?.();
@@ -712,8 +776,7 @@ export class GameEngine {
               this.beginStage(nextIdx, true);
             }
           } else {
-            // After defeating Gail & the Mister Softee Mob -> June's Ego Choice -> Playable Stage 7 Finale!!
-            this.startCutscene('intro_finale', () => {
+            this.startCutscene(this.feverDream ? 'intro_stage7' : 'intro_finale', () => {
               this.startEgoEncounter('ego_june');
             });
           }
@@ -851,11 +914,11 @@ export class GameEngine {
   }
 
   private stepCutscene(inputs: Map<number, InputState>): void {
-    if (!this.cutsceneId) {
+    const cs = this.getCutsceneDef(this.cutsceneId);
+    if (!cs) {
       this.afterCutsceneAction?.();
       return;
     }
-    const cs = CUTSCENES[this.cutsceneId];
     const panel = cs.panels[this.cutscenePanelIndex];
     const p0 = inputs.get(0) || { mask: 0, pressed: 0 };
 
@@ -885,7 +948,7 @@ export class GameEngine {
   }
 
   private stepEgoChoice(inputs: Map<number, InputState>): void {
-    const enc = this.egoEncounterId ? EGO_ENCOUNTERS[this.egoEncounterId] : null;
+    const enc = this.getEgoEncounterDef(this.egoEncounterId);
     if (!enc) {
       this.mode = 'PLAYING';
       return;
@@ -1012,6 +1075,7 @@ export class GameEngine {
     }
 
     const st = this.currentStage;
+    const feverBarks = this.feverDream?.koBarks;
     const combatCtx: CombatContext = {
       fighters: this.fighters,
       props: this.props,
@@ -1023,7 +1087,7 @@ export class GameEngine {
       events: this.pendingEvents,
       lockMinX: this.lockMinX,
       lockMaxX: this.lockMaxX,
-      egoMultiplier: this.egoMultiplier,
+      egoMultiplier: this.egoMultiplier * this.difficultyConfig.scoreMult,
       walletCents: this.walletCents,
       score: this.score,
       hitStop: this.hitStop,
@@ -1031,7 +1095,10 @@ export class GameEngine {
       comboHits: this.comboHits,
       comboDecayTimer: this.comboDecayTimer,
       nextId: this.nextId,
-      pickKoBark,
+      pickKoBark: (arch: string) =>
+        feverBarks && feverBarks.length > 0
+          ? feverBarks[Math.floor(Math.random() * feverBarks.length)]
+          : pickKoBark(arch),
     };
 
     // 1. Apply player inputs & check player lives/respawns
@@ -1086,6 +1153,19 @@ export class GameEngine {
       }
       if (leadPlayer.hp > 0 && leadPlayer.hp <= leadPlayer.maxHp * 0.25 && this.tick % 56 === 0) {
         this.pendingEvents.push({ type: 'sfx', sfx: 'heartbeat' });
+      }
+      // Periodic surreal hallucination whisper in FEVER DREAM mode!
+      if (this.feverDream && this.tick % 320 === 160 && this.bubbles.length < 5) {
+        const line = this.feverDream.stressBarks[Math.floor((this.tick / 320) % this.feverDream.stressBarks.length)];
+        this.bubbles.push({
+          id: this.nextId(),
+          x: leadPlayer.x,
+          y: leadPlayer.y - 78,
+          text: line,
+          timer: 88,
+          maxTimer: 88,
+          color: '#ff2e88',
+        });
       }
     }
     this.comboHits = combatCtx.comboHits;
