@@ -30,6 +30,7 @@ import {
 import { EGO_ENCOUNTERS, getEgoLabel, PROLOGUE_BRAGS } from './egoChoices';
 import { generateFeverDreamRun, type FeverDreamRun } from './feverDream';
 import { createFinaleState, stepFinale, type FinaleState } from './finale';
+import { getScorseseCameoX, getScorseseRant } from './scorseseCameo';
 import { SHOPS } from './shop';
 import { STAGES } from './stages';
 import { CUTSCENES, pickKoBark, PLAYABLE_HEROES } from './story';
@@ -109,6 +110,7 @@ export class GameEngine {
   public screenFlashAlpha = 0;
   public windowMurderFlash = 0;
   public spotlightX = 320;
+  public scorseseCooldown = 0;
   public paused = false;
 
   public fighters: Fighter[] = [];
@@ -423,6 +425,7 @@ export class GameEngine {
     this.stageBannerTimer = 220;
     this.shopVisited = false;
     this.windowMurderFlash = 0;
+    this.scorseseCooldown = 0;
     this.comboHits = 0;
     this.comboDecayTimer = 0;
     this.hazards = [];
@@ -1165,6 +1168,60 @@ export class GameEngine {
           timer: 88,
           maxTimer: 88,
           color: '#ff2e88',
+        });
+      }
+    }
+
+    // Martin Scorsese VIP Table Cameo Interaction ("DIRECTOR'S MANIC BLESSING")!
+    if (this.scorseseCooldown > 0) this.scorseseCooldown--;
+    const scorseseX = getScorseseCameoX(st.theme);
+    if (scorseseX !== null && this.scorseseCooldown <= 0) {
+      const nearMarty = players.filter(
+        (p) => p.state !== 'ko' && Math.abs(p.x - scorseseX) < 88 && p.y <= 240
+      );
+      if (nearMarty.length > 0) {
+        this.scorseseCooldown = 540;
+        this.screenShake = Math.max(this.screenShake, 5);
+        this.screenFlashColor = '#ffffff';
+        this.screenFlashAlpha = Math.max(this.screenFlashAlpha, 0.22);
+        this.pendingEvents.push({ type: 'sfx', sfx: 'ego_unhinged' });
+        for (const p of nearMarty) {
+          p.panic = Math.min(100, p.panic + 35);
+          this.score += Math.round(500 * this.egoMultiplier);
+        }
+        // Brief spotlight jolt to nearby enemies!
+        for (const enemy of this.fighters) {
+          if (enemy.team === 'enemy' && enemy.state !== 'ko' && Math.abs(enemy.x - scorseseX) < 165) {
+            enemy.flashTimer = 12;
+            enemy.vx += enemy.x >= scorseseX ? 3.5 : -3.5;
+          }
+        }
+        // Sparkling white powder & spotlight burst off Marty's glass table!
+        for (let i = 0; i < 14; i++) {
+          const ang = (Math.PI * 2 * i) / 14;
+          this.particles.push({
+            x: scorseseX + (Math.random() - 0.5) * 28,
+            y: 196,
+            z: 22 + Math.random() * 14,
+            vx: Math.cos(ang) * (1.8 + Math.random() * 2.2),
+            vy: (Math.random() - 0.5) * 0.8,
+            vz: 2.2 + Math.random() * 2.4,
+            color: i % 3 === 0 ? '#2cf2ff' : i % 3 === 1 ? '#ffae34' : '#ffffff',
+            size: 3,
+            alpha: 1,
+            life: 24 + Math.floor(Math.random() * 14),
+            maxLife: 38,
+            kind: 'spark',
+          });
+        }
+        this.bubbles.push({
+          id: this.nextId(),
+          x: scorseseX,
+          y: 162,
+          text: `MARTY: ${getScorseseRant(this.tick)} (+35 PANIC!)`,
+          timer: 130,
+          maxTimer: 130,
+          color: '#ffae34',
         });
       }
     }

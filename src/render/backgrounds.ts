@@ -1,7 +1,8 @@
 import { VIEW_H, VIEW_W, WALK_MIN_Y } from '../game/constants';
+import { getScorseseCameoX, getScorsesePhase, SCORSESE_RANTS } from '../game/scorseseCameo';
 import type { StageDef } from '../game/types';
 import { STAGE_PALETTES } from './palette';
-import { drawPixelText } from './pixelFont';
+import { drawPixelText, drawWrappedPixelText } from './pixelFont';
 
 export interface SceneLightAnchor {
   x: number; // screen X
@@ -211,6 +212,13 @@ function drawSoHoCastIronStreet(
     // Special Landmark: MOONDANCE DINER (80 Sixth Ave) at shop trigger on Stage 1!
     if (stage.theme === 'crosby_soho' && shopTriggerX && Math.abs(worldX + 110 - shopTriggerX) < 120) {
       drawMoondanceDiner(ctx, sx + 10, tick, lights, !shopVisited);
+      continue;
+    }
+
+    // Special Cameo Landmark: MARTIN SCORSESE'S SOHO VIP TABLE right outside Moondance Diner on Stage 1!
+    const scorseseX = getScorseseCameoX(stage.theme);
+    if (scorseseX !== null && Math.abs(worldX + 110 - scorseseX) < 110) {
+      drawScorseseCameoBooth(ctx, Math.round(scorseseX - cameraX), tick, lights, false);
       continue;
     }
 
@@ -707,18 +715,14 @@ function drawClubBerlinInterior(
   ctx.stroke();
   ctx.restore();
 
-  const boothX = 320;
-  ctx.fillStyle = '#140b22';
-  ctx.fillRect(boothX - 28, 8, 56, 26);
-  // Scorsese cameo pixel silhouette (glasses + beard + spotlight housing!)
-  ctx.fillStyle = '#05020a';
-  ctx.fillRect(boothX - 11, 12, 10, 11);
-  ctx.fillRect(boothX - 13, 23, 14, 10);
-  ctx.fillStyle = '#2cf2ff';
-  ctx.fillRect(boothX - 7, 15, 5, 2); // Scorsese glasses glint!
-  // Spotlight projector pointing toward sweeping spotlightX
-  ctx.fillStyle = '#fff9d6';
-  ctx.fillRect(boothX + 6, 21, 10, 10);
+  // Canonical 1985 Club Berlin Cameo: MARTIN SCORSESE'S VIP SPOTLIGHT BOOTH (worldX = 430)!
+  const scorseseWorldX = getScorseseCameoX('club_berlin');
+  if (scorseseWorldX !== null) {
+    const scorseseSX = Math.round(scorseseWorldX - cameraX);
+    if (scorseseSX > -130 && scorseseSX < VIEW_W + 130) {
+      drawScorseseCameoBooth(ctx, scorseseSX, tick, lights, true);
+    }
+  }
 
   // Add sweeping volumetric spotlight cone!
   lights.push({
@@ -730,6 +734,294 @@ function drawClubBerlinInterior(
     cone: { spreadX: 120, height: 270 },
     anamorphic: true,
   });
+}
+
+/**
+ * 16-BIT SNES MARTIN SCORSESE CAMEO BOOTH
+ * Iconic 1985 After Hours director cameo: thick horn-rimmed glasses, bushy eyebrows,
+ * trimmed beard, leather jacket & gold cross, leaning furiously over a mirrored glass VIP table
+ * with crisp white lines, snorting powder bursts, and screaming rapid-fire Catholic/nihilist rants!
+ */
+function drawScorseseCameoBooth(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  tick: number,
+  lights: SceneLightAnchor[],
+  isClubBerlin: boolean
+): void {
+  if (cx < -140 || cx > VIEW_W + 140) return;
+
+  const { phase, cycleT, rantIndex } = getScorsesePhase(tick);
+  const boothW = 148;
+  const bx = Math.round(cx - boothW / 2);
+  const floorY = WALK_MIN_Y - 12; // y = 194
+
+  // 1. Deep Velvet VIP Alcove Backdrop (y = 94..194)
+  ctx.fillStyle = '#090510';
+  ctx.fillRect(bx - 4, 94, boothW + 8, floorY - 92);
+  ctx.fillStyle = '#260717';
+  ctx.fillRect(bx, 96, boothW, floorY - 96);
+  // Rich crimson velvet curtain folds
+  for (let fx = 6; fx < boothW - 8; fx += 16) {
+    ctx.fillStyle = '#3f0c23';
+    ctx.fillRect(bx + fx, 98, 8, floorY - 98);
+    ctx.fillStyle = '#5c1434';
+    ctx.fillRect(bx + fx + 2, 98, 2, floorY - 98);
+  }
+  // Neon alcove border glow
+  ctx.strokeStyle = phase === 'epiphany' ? '#2cf2ff' : '#ff2e88';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(bx, 96, boothW, floorY - 96);
+
+  // Glowing Crimson Neon Crucifix mounted on velvet wall behind Marty!
+  const crossX = cx + 44;
+  const crossY = 104;
+  const crossPulse = phase === 'epiphany' || (tick % 24 < 12);
+  ctx.fillStyle = crossPulse ? '#ff2a55' : '#b81d42';
+  ctx.fillRect(crossX - 2, crossY, 5, 30);
+  ctx.fillRect(crossX - 10, crossY + 8, 21, 5);
+  ctx.fillStyle = '#ffd1dc';
+  ctx.fillRect(crossX - 1, crossY + 1, 2, 27);
+  ctx.fillRect(crossX - 8, crossY + 9, 17, 2);
+
+  // Club Berlin spotlight rig clamped on left side of booth
+  if (isClubBerlin) {
+    ctx.fillStyle = '#1b2033';
+    ctx.fillRect(bx + 8, 108, 18, 12);
+    ctx.fillStyle = '#fff5b8';
+    ctx.fillRect(bx + 24, 110, 5, 8);
+    ctx.fillStyle = '#0d101c';
+    ctx.fillRect(bx + 14, 120, 4, 36);
+  }
+
+  // 2. 16-Bit Animated Martin Scorsese Figure (behind the mirrored table!)
+  const mx = cx - 4;
+  const isSnort = phase === 'snort';
+  const isEpiphany = phase === 'epiphany';
+  const poundOffset = phase === 'sermon' && Math.floor(cycleT / 10) % 2 === 0 ? 2 : 0;
+  const snortBob = isSnort ? Math.round(Math.sin(cycleT * 0.7) * 2) : 0;
+  const headX = mx + (isSnort ? -6 : 0);
+  const headY = (isSnort ? 137 + snortBob : isEpiphany ? 114 : 118 + poundOffset);
+
+  // Torso (black 1985 leather jacket + open white shirt + tiny gold crucifix!)
+  ctx.fillStyle = '#07080f';
+  ctx.fillRect(mx - 17, headY + 16, 34, 32);
+  ctx.fillStyle = '#1d2130'; // Leather jacket
+  ctx.fillRect(mx - 15, headY + 17, 30, 30);
+  ctx.fillStyle = '#363e59'; // Leather lapel sheen
+  ctx.fillRect(mx - 12, headY + 18, 5, 16);
+  ctx.fillRect(mx + 7, headY + 18, 5, 16);
+  ctx.fillStyle = '#e8ecf7'; // White open-collar shirt V
+  ctx.fillRect(mx - 5, headY + 17, 10, 14);
+  ctx.fillStyle = '#ffcf48'; // Gold cross pendant on chest
+  ctx.fillRect(mx - 1, headY + 22, 2, 7);
+  ctx.fillRect(mx - 3, headY + 24, 6, 2);
+
+  // Manic animated arms!
+  if (isSnort) {
+    // Both elbows planted on the table, right hand gripping rolled bill near nose!
+    ctx.fillStyle = '#1d2130';
+    ctx.fillRect(mx - 22, 148, 10, 12);
+    ctx.fillRect(mx + 8, 148, 10, 12);
+    ctx.fillStyle = '#f2be96';
+    ctx.fillRect(headX + 6, headY + 11, 5, 5);
+    ctx.fillStyle = '#46ff8a'; // Rolled $20 bill!
+    ctx.fillRect(headX + 4, headY + 13, 3, 6);
+  } else if (isEpiphany) {
+    // Preacher arms thrown skyward!
+    const wave = Math.round(Math.sin(tick * 0.5) * 2);
+    ctx.fillStyle = '#1d2130';
+    ctx.fillRect(mx - 26, headY + 4 + wave, 11, 16);
+    ctx.fillRect(mx + 15, headY + 4 - wave, 11, 16);
+    ctx.fillStyle = '#f2be96'; // Hands raised
+    ctx.fillRect(mx - 26, headY - 2 + wave, 7, 7);
+    ctx.fillRect(mx + 19, headY - 2 - wave, 7, 7);
+  } else {
+    // Sermon: left fist pounding the glass table, right hand gesturing wildly at the neon cross!
+    const gesture = Math.round(Math.sin(tick * 0.45) * 3);
+    ctx.fillStyle = '#1d2130';
+    ctx.fillRect(mx - 22, 146 + poundOffset, 9, 12);
+    ctx.fillStyle = '#f2be96';
+    ctx.fillRect(mx - 23, 154 + poundOffset, 8, 6); // Fist slamming glass table!
+    ctx.fillStyle = '#1d2130';
+    ctx.fillRect(mx + 13, headY + 10 + gesture, 12, 10);
+    ctx.fillStyle = '#f2be96';
+    ctx.fillRect(mx + 23, headY + 6 + gesture, 7, 7); // Pointing finger!
+  }
+
+  // Head with crisp dark outline, slicked hair, iconic bushy eyebrows, thick horn-rimmed glasses & beard!
+  ctx.fillStyle = '#07080f';
+  ctx.fillRect(headX - 10, headY - 2, 20, 20);
+  // Face skin
+  ctx.fillStyle = '#f2be96';
+  ctx.fillRect(headX - 8, headY + 2, 16, 14);
+  ctx.fillStyle = '#d99a72';
+  ctx.fillRect(headX + 4, headY + 3, 4, 12);
+  // Slicked-back 1985 dark hair
+  ctx.fillStyle = '#1a141d';
+  ctx.fillRect(headX - 9, headY - 1, 18, 6);
+  ctx.fillRect(headX - 10, headY + 2, 3, 7);
+  ctx.fillRect(headX + 7, headY + 2, 3, 7);
+  ctx.fillStyle = '#3b2e42';
+  ctx.fillRect(headX - 6, headY, 10, 2);
+  // Iconic HUGE bushy Scorsese eyebrows (raised high when screaming!)
+  const browY = isEpiphany ? headY + 4 : headY + 5;
+  ctx.fillStyle = '#120d14';
+  ctx.fillRect(headX - 7, browY, 6, 2);
+  ctx.fillRect(headX + 1, browY, 6, 2);
+  // Iconic Thick Black Horn-Rimmed Glasses with blazing cyan/white epiphany flash!
+  ctx.fillStyle = '#08080e';
+  ctx.fillRect(headX - 8, headY + 7, 7, 5);
+  ctx.fillRect(headX + 1, headY + 7, 7, 5);
+  ctx.fillRect(headX - 1, headY + 8, 2, 2); // Bridge
+  ctx.fillStyle = isEpiphany ? '#ffffff' : '#7ef8ff';
+  ctx.fillRect(headX - 6, headY + 8, 4, 3);
+  ctx.fillRect(headX + 3, headY + 8, 4, 3);
+  if (!isEpiphany) {
+    ctx.fillStyle = '#111524';
+    ctx.fillRect(headX - 4, headY + 9, 2, 2);
+    ctx.fillRect(headX + 4, headY + 9, 2, 2);
+  }
+  // Trimmed dark beard + manic screaming mouth + subtle white powder smudge on mustache after snort!
+  ctx.fillStyle = '#211924';
+  ctx.fillRect(headX - 7, headY + 13, 14, 5);
+  if (!isSnort && (tick % 10 < 7 || isEpiphany)) {
+    // Open screaming mouth!
+    ctx.fillStyle = '#8c1028';
+    ctx.fillRect(headX - 4, headY + 14, 8, 3);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(headX - 3, headY + 14, 6, 1);
+  }
+  if (!isSnort) {
+    // Tiny white powder dust right under his nose!
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(headX - 2, headY + 12, 4, 1);
+  }
+
+  // 3. Mirrored Glass VIP Table (foreground of booth, y = 158..194)
+  const tableW = 104;
+  const tx = Math.round(cx - tableW / 2);
+  const tableShake = poundOffset > 0 ? 1 : 0;
+  const ty = 158 + tableShake;
+  // Brass table base & velvet rope stanchions
+  ctx.fillStyle = '#2d2138';
+  ctx.fillRect(tx + 12, ty + 14, 6, floorY - (ty + 14));
+  ctx.fillRect(tx + tableW - 18, ty + 14, 6, floorY - (ty + 14));
+  ctx.fillStyle = '#b88928';
+  ctx.fillRect(bx + 2, 162, 5, floorY - 162);
+  ctx.fillRect(bx + boothW - 7, 162, 5, floorY - 162);
+  // Table outer dark rim & mirrored glass top
+  ctx.fillStyle = '#090c18';
+  ctx.fillRect(tx - 2, ty - 2, tableW + 4, 18);
+  ctx.fillStyle = '#1f2b45';
+  ctx.fillRect(tx, ty + 10, tableW, 5);
+  ctx.fillStyle = '#79c2eb'; // Glass mirror surface
+  ctx.fillRect(tx, ty, tableW, 11);
+  ctx.fillStyle = '#c4ecff'; // Diagonal mirror sheen
+  ctx.fillRect(tx + 8, ty + 1, 18, 9);
+  ctx.fillRect(tx + 66, ty + 1, 14, 9);
+
+  // Crisp White Powder Lines on the Mirror (visibly snorted away during 'snort' phase & racked fresh after!)
+  const snortProgress = isSnort ? cycleT / 45 : 0;
+  ctx.fillStyle = '#ffffff';
+  const rail1W = Math.max(0, Math.round(18 * (1 - snortProgress)));
+  if (rail1W > 1) ctx.fillRect(tx + 24, ty + 3, rail1W, 2);
+  ctx.fillRect(tx + 22, ty + 7, 20, 2);
+  ctx.fillRect(tx + 48, ty + 4, 16, 2);
+  ctx.fillRect(tx + 50, ty + 8, 12, 2);
+  // Espresso cup & rolled bill resting on right end of glass table
+  if (!isSnort) {
+    ctx.fillStyle = '#46ff8a';
+    ctx.fillRect(tx + 72, ty + 5, 9, 3);
+  }
+  ctx.fillStyle = '#f5f0e1';
+  ctx.fillRect(tx + 86, ty - 3, 8, 8);
+  ctx.fillStyle = '#4a2618';
+  ctx.fillRect(tx + 88, ty - 2, 4, 2);
+
+  // Crisp gold/pink VIP plaque mounted cleanly on front of table
+  ctx.fillStyle = '#0a0612';
+  ctx.fillRect(cx - 46, ty + 16, 92, 13);
+  ctx.strokeStyle = '#ffae34';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(cx - 46, ty + 16, 92, 13);
+  drawPixelText(
+    ctx,
+    isClubBerlin ? 'MARTY VIP 35MM' : 'SCORSESE VIP',
+    cx,
+    ty + 19,
+    1,
+    '#ffae34',
+    'center',
+    null
+  );
+
+  // Animated Flying White Powder Cloud Particles bursting off the mirror!
+  if (isSnort || (isEpiphany && cycleT < 62)) {
+    for (let i = 0; i < 9; i++) {
+      const pPhase = ((tick * 1.4 + i * 11) % 24) / 24;
+      const px = Math.round(cx - 14 + Math.sin(i * 2.1 + tick * 0.2) * (10 + pPhase * 22));
+      const py = Math.round(ty - pPhase * 28);
+      ctx.fillStyle = `rgba(255, 255, 255, ${(1 - pPhase) * 0.92})`;
+      const sz = pPhase < 0.5 ? 3 : 2;
+      ctx.fillRect(px, py, sz, sz);
+    }
+  }
+
+  // Dramatic red crucifix + mirrored table glow into the Akira lighting pass!
+  lights.push({
+    x: crossX,
+    y: crossY + 12,
+    radius: 105,
+    color: '#ff2854',
+    intensity: crossPulse ? 0.78 : 0.45,
+    anamorphic: true,
+  });
+  lights.push({
+    x: cx,
+    y: ty + 4,
+    radius: isEpiphany ? 130 : 88,
+    color: isEpiphany ? '#2cf2ff' : '#ffae34',
+    intensity: isEpiphany ? 0.85 : 0.52,
+  });
+
+  // 4. Unmistakable Screaming Comic Speech Bubble cleanly BELOW the GOAL HUD bar (y = 58..92)!
+  if (cx > 24 && cx < VIEW_W - 24) {
+    const bubbleW = 256;
+    const bubbleH = 34;
+    const bubbleX = Math.max(10, Math.min(VIEW_W - bubbleW - 10, Math.round(cx - bubbleW / 2)));
+    const bubbleY = 58;
+    const borderCol = isSnort ? '#ffffff' : isEpiphany ? '#2cf2ff' : '#ff2e88';
+
+    ctx.fillStyle = 'rgba(8, 5, 16, 0.94)';
+    ctx.fillRect(bubbleX, bubbleY, bubbleW, bubbleH);
+    ctx.strokeStyle = borderCol;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(bubbleX, bubbleY, bubbleW, bubbleH);
+
+    // Comic pointer tail straight down toward Marty
+    const tailX = Math.max(bubbleX + 12, Math.min(bubbleX + bubbleW - 12, cx));
+    ctx.fillStyle = 'rgba(8, 5, 16, 0.94)';
+    ctx.beginPath();
+    ctx.moveTo(tailX - 6, bubbleY + bubbleH - 1);
+    ctx.lineTo(tailX + 6, bubbleY + bubbleH - 1);
+    ctx.lineTo(tailX, bubbleY + bubbleH + 7);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = borderCol;
+    ctx.beginPath();
+    ctx.moveTo(tailX - 6, bubbleY + bubbleH);
+    ctx.lineTo(tailX, bubbleY + bubbleH + 7);
+    ctx.lineTo(tailX + 6, bubbleY + bubbleH);
+    ctx.stroke();
+
+    const header = isSnort ? 'MARTY SCORSESE: *SNIIIIFF!!*' : 'MARTY SCORSESE (SCREAMING):';
+    drawPixelText(ctx, header, bubbleX + 8, bubbleY + 4, 1, isSnort ? '#2cf2ff' : '#ffae34', 'left', null);
+    const line = isSnort
+      ? 'OH GOD... ROLL CAMERA... HERE IT COMES!!'
+      : SCORSESE_RANTS[rantIndex];
+    drawWrappedPixelText(ctx, line, bubbleX + 8, bubbleY + 14, bubbleW - 16, 1, '#ffffff', 9);
+  }
 }
 
 function drawPixelDither(

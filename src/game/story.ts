@@ -177,7 +177,7 @@ export const CUTSCENES: Record<string, CutsceneDef> = {
         speaker: 'MOHAWK QUEEN',
         clock: '3:30 AM',
         location: 'CLUB BERLIN · DANCEFLOOR',
-        text: 'From the catwalk above, a bearded director swings a blinding spotlight as 180 BPM hardcore erupts. BZZZZZT!! "WELCOME TO MOHAWK NIGHT, YUPPIE!!"',
+        text: 'Inside, Martin Scorsese slams rails off a mirrored VIP table screaming about Catholic guilt & the void under a blinding spotlight as 180 BPM hardcore erupts! BZZZZZT!! "WELCOME TO MOHAWK NIGHT, YUPPIE!!"',
         accentColor: '#ff2e88',
         sfx: 'clippers',
       },
