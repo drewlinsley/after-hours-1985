@@ -805,42 +805,71 @@ export function drawEgoChoiceScreen(ctx: CanvasRenderingContext2D, engine: GameE
   ctx.strokeRect(35, 68, 128, 128);
 
   drawPixelText(ctx, enc.character, 99, 206, 1, '#ffe58f', 'center', '#05060f');
-  drawPixelText(ctx, '--- THE STAKES ---', 99, 224, 1, '#2cf2ff', 'center', null);
-  drawPixelText(ctx, 'SAFE: +15 HP CALM', 99, 240, 1, '#46ff8a', 'center', null);
-  drawPixelText(ctx, 'SPICY: +$0.35 +35% PANIC', 99, 256, 1, '#ffae34', 'center', null);
-  drawPixelText(ctx, 'WILD: +$0.75 FULL PANIC', 99, 272, 1, '#ff2e88', 'center', null);
-  drawPixelText(ctx, 'WILD MOBS HIT HARDER!', 99, 290, 1, '#ff77a8', 'center', null);
-  drawPixelText(ctx, `WALLET: $${(engine.walletCents / 100).toFixed(2)}`, 99, 306, 1, '#46ff8a', 'center', null);
+  drawPixelText(ctx, '--- CYOA STAKES ---', 99, 222, 1, '#2cf2ff', 'center', null);
+  drawPixelText(ctx, 'SAFE: +15 HP CALM', 99, 236, 1, '#46ff8a', 'center', null);
+  drawPixelText(ctx, 'SPICY: +$0.35 +PANIC', 99, 250, 1, '#ffae34', 'center', null);
+  drawPixelText(ctx, 'WILD: +$0.75 ENRAGED', 99, 264, 1, '#ff2e88', 'center', null);
+  drawPixelText(ctx, 'KISS: SUPER-MONSTER!', 99, 278, 1, '#ff3355', 'center', null);
+  drawPixelText(ctx, 'WIN=SHORTCUT LOSE=BITE', 99, 292, 1, '#d888ff', 'center', null);
+  drawPixelText(ctx, `WALLET: $${(engine.walletCents / 100).toFixed(2)}`, 99, 308, 1, '#46ff8a', 'center', null);
 
   // Right Prompt & Choices
   ctx.fillStyle = '#0e1122';
-  ctx.fillRect(194, 56, 430, 62);
+  ctx.fillRect(194, 56, 430, 58);
   ctx.strokeStyle = '#333b66';
-  ctx.strokeRect(194, 56, 430, 62);
-  drawWrappedPixelText(ctx, enc.prompt, 206, 66, 408, 1, '#eef3ff', 11);
+  ctx.strokeRect(194, 56, 430, 58);
+  drawWrappedPixelText(ctx, enc.prompt, 206, 63, 408, 1, '#eef3ff', 10);
 
   const isCoop = engine.fighters.filter((f) => f.team === 'player').length > 1;
 
   if (engine.egoResolvedOption === null) {
+    const cardH = enc.options.length > 3 ? 47 : 60;
+    const cardStep = enc.options.length > 3 ? 51 : 66;
+    const startY = enc.options.length > 3 ? 120 : 126;
+
     enc.options.forEach((opt, idx) => {
-      const y = 126 + idx * 66;
+      const y = startY + idx * cardStep;
       const sel = engine.egoCursor === idx;
-      const tierCol = opt.tier === 'unhinged' ? '#ff2e88' : opt.tier === 'spicy' ? '#ffae34' : '#46ff8a';
-      const stakeSummary =
-        opt.tier === 'unhinged'
-          ? `+$0.75 · FULL PANIC · +1.0X SCORE · ENRAGED MOBS!`
-          : opt.tier === 'spicy'
-          ? `+$0.35 · +35% PANIC · +0.5X SCORE · FASTER MOBS`
-          : `+15 HP HEAL · CALM STREETS · +${opt.points} PTS`;
+      const isSeduce = opt.tier === 'seduce';
+      const pulseSeduce = isSeduce && Math.floor(engine.tick / 14) % 2 === 0;
+      const tierCol = isSeduce
+        ? pulseSeduce
+          ? '#ff3355'
+          : '#d938ff'
+        : opt.tier === 'unhinged'
+        ? '#ff2e88'
+        : opt.tier === 'spicy'
+        ? '#ffae34'
+        : '#46ff8a';
+      const stakeSummary = isSeduce
+        ? 'SUPER-MONSTER BOSS!! WIN=+$1.50 & SHORTCUT · LOSE=HEAD BITTEN OFF!'
+        : opt.tier === 'unhinged'
+        ? '+$0.75 · FULL PANIC · +1.0X SCORE · ENRAGED MOBS!'
+        : opt.tier === 'spicy'
+        ? '+$0.35 · +35% PANIC · +0.5X SCORE · FASTER MOBS'
+        : `+15 HP HEAL · CALM STREETS · +${opt.points} PTS`;
 
-      ctx.fillStyle = sel ? hexWithAlpha(tierCol, 0.24) : 'rgba(15, 18, 36, 0.9)';
-      ctx.fillRect(194, y, 430, 60);
-      ctx.strokeStyle = sel ? tierCol : '#2c3358';
-      ctx.lineWidth = sel ? 2.5 : 1;
-      ctx.strokeRect(194, y, 430, 60);
+      ctx.fillStyle = sel
+        ? hexWithAlpha(tierCol, 0.28)
+        : isSeduce
+        ? 'rgba(42, 8, 28, 0.92)'
+        : 'rgba(15, 18, 36, 0.9)';
+      ctx.fillRect(194, y, 430, cardH);
+      ctx.strokeStyle = sel ? tierCol : isSeduce ? '#7a1945' : '#2c3358';
+      ctx.lineWidth = sel ? 2.5 : isSeduce ? 1.5 : 1;
+      ctx.strokeRect(194, y, 430, cardH);
 
-      drawWrappedPixelText(ctx, (sel ? '> ' : '  ') + opt.label, 204, y + 7, 408, 1, sel ? '#ffffff' : '#b2bce0', 10);
-      drawPixelText(ctx, stakeSummary, 212, y + 44, 1, tierCol, 'left', null);
+      drawWrappedPixelText(
+        ctx,
+        (sel ? '> ' : '  ') + opt.label,
+        204,
+        y + 5,
+        408,
+        1,
+        sel ? '#ffffff' : isSeduce ? '#ffc2d9' : '#b2bce0',
+        9
+      );
+      drawPixelText(ctx, stakeSummary, 208, y + cardH - 13, 1, tierCol, 'left', null);
     });
 
     if (isCoop) {
@@ -859,7 +888,7 @@ export function drawEgoChoiceScreen(ctx: CanvasRenderingContext2D, engine: GameE
       ctx.strokeRect(16, 332, 608, 16);
       drawPixelText(
         ctx,
-        'TAKE YOUR TIME · UP/DOWN TO PICK · PRESS ENTER / J / TAP TO SAY IT!',
+        'CHOOSE YOUR PATH · UP/DOWN TO PICK · PRESS ENTER / J / TAP!',
         VIEW_W / 2,
         336,
         1,
@@ -870,38 +899,57 @@ export function drawEgoChoiceScreen(ctx: CanvasRenderingContext2D, engine: GameE
     }
   } else {
     const chosen = enc.options[engine.egoResolvedOption];
-    const tierCol = chosen.tier === 'unhinged' ? '#ff2e88' : chosen.tier === 'spicy' ? '#ffae34' : '#46ff8a';
-    const rewardNote =
-      chosen.tier === 'unhinged'
-        ? '+$0.75 CASH · FULL 100% PANIC · MOBS ENRAGED!'
-        : chosen.tier === 'spicy'
-        ? '+$0.35 CASH · +35% PANIC · MOBS FASTER!'
-        : '+15 HP HEALED · STREETS CALM!';
+    const isSeduce = chosen.tier === 'seduce';
+    const tierCol = isSeduce
+      ? '#ff3355'
+      : chosen.tier === 'unhinged'
+      ? '#ff2e88'
+      : chosen.tier === 'spicy'
+      ? '#ffae34'
+      : '#46ff8a';
+    const rewardNote = isSeduce
+      ? `WARNING: ${chosen.monsterName || 'SUPER-MONSTER'} AWAKENS!! WATCH FOR HEAD-BITE!!`
+      : chosen.tier === 'unhinged'
+      ? '+$0.75 CASH · FULL 100% PANIC · MOBS ENRAGED!'
+      : chosen.tier === 'spicy'
+      ? '+$0.35 CASH · +35% PANIC · MOBS FASTER!'
+      : '+15 HP HEALED · STREETS CALM!';
 
-    ctx.fillStyle = '#140f24';
-    ctx.fillRect(194, 128, 430, 196);
+    ctx.fillStyle = isSeduce ? '#240715' : '#140f24';
+    ctx.fillRect(194, 124, 430, 198);
     ctx.strokeStyle = tierCol;
     ctx.lineWidth = 2.5;
-    ctx.strokeRect(194, 128, 430, 196);
+    ctx.strokeRect(194, 124, 430, 198);
 
-    drawWrappedPixelText(ctx, chosen.quote, 208, 140, 402, 1, '#2cf2ff', 11);
-    drawPixelText(ctx, `${chosen.responseSpeaker}:`, 208, 188, 1, tierCol, 'left', null);
-    drawWrappedPixelText(ctx, chosen.responseText, 208, 202, 402, 1, '#ffffff', 11);
+    drawWrappedPixelText(ctx, chosen.quote, 208, 136, 402, 1, '#2cf2ff', 11);
+    drawPixelText(ctx, `${chosen.responseSpeaker}:`, 208, 184, 1, tierCol, 'left', null);
+    drawWrappedPixelText(ctx, chosen.responseText, 208, 198, 402, 1, '#ffffff', 11);
 
     drawPixelText(
       ctx,
-      `+${Math.round(chosen.points * engine.egoMultiplier)} PTS!  MULTIPLIER: ${engine.egoMultiplier.toFixed(1)}X`,
+      isSeduce
+        ? `FULL 100% PANIC CHARGED!! BEAT HER FOR +$1.50 & SHORTCUT!`
+        : `+${Math.round(chosen.points * engine.egoMultiplier)} PTS!  MULTIPLIER: ${engine.egoMultiplier.toFixed(1)}X`,
       409,
-      262,
+      260,
       1,
       '#46ff8a',
       'center',
       '#05060f'
     );
-    drawPixelText(ctx, rewardNote, 409, 280, 1, tierCol, 'center', '#05060f');
+    drawPixelText(ctx, rewardNote, 409, 278, 1, tierCol, 'center', '#05060f');
 
     if (Math.floor(engine.tick / 16) % 2 === 0) {
-      drawPixelText(ctx, 'PRESS ENTER / J / TAP TO CONTINUE >', 409, 304, 1, '#ffe58f', 'center', '#05060f');
+      drawPixelText(
+        ctx,
+        isSeduce ? 'PRESS ENTER / J TO FIGHT THE SUPER-MONSTER!! >' : 'PRESS ENTER / J / TAP TO CONTINUE >',
+        409,
+        302,
+        1,
+        isSeduce ? '#ff3355' : '#ffe58f',
+        'center',
+        '#05060f'
+      );
     }
   }
 }

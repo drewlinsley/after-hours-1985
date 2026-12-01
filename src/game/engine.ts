@@ -74,6 +74,12 @@ const ENEMY_STATS: Record<
   boss_alley_gunman: { name: 'WINDOW GUNMAN', hp: 165, atk: 15, speed: 2.5, grit: 2 },
   boss_mohawk_queen: { name: 'MOHAWK QUEEN', hp: 270, atk: 16, speed: 3.15, grit: 3 },
   boss_gail: { name: 'GAIL (MISTER SOFTEE)', hp: 310, atk: 16, speed: 2.75, grit: 4 },
+  monster_marcy: { name: 'SCAR-WRAITH MARCY', hp: 380, atk: 22, speed: 3.05, grit: 4 },
+  monster_kiki: { name: 'PLASTER GORGON KIKI', hp: 420, atk: 24, speed: 2.95, grit: 5 },
+  monster_julie: { name: 'BEEHIVE HYDRA JULIE', hp: 440, atk: 24, speed: 3.15, grit: 4 },
+  monster_punk: { name: 'BUZZSAW BANSHEE', hp: 460, atk: 26, speed: 3.45, grit: 4 },
+  monster_gail: { name: 'SOFTEE LEVIATHAN GAIL', hp: 490, atk: 26, speed: 3.0, grit: 5 },
+  monster_june: { name: 'MATRIARCH JUNE', hp: 520, atk: 28, speed: 3.1, grit: 5 },
 };
 
 export interface PlayerSlotConfig {
@@ -111,6 +117,12 @@ export class GameEngine {
   public windowMurderFlash = 0;
   public spotlightX = 320;
   public scorseseCooldown = 0;
+  public monsterAmbush: {
+    encounterId: string;
+    archetype: EnemyArchetype;
+    name: string;
+    taunt: string;
+  } | null = null;
   public paused = false;
 
   public fighters: Fighter[] = [];
@@ -426,6 +438,7 @@ export class GameEngine {
     this.shopVisited = false;
     this.windowMurderFlash = 0;
     this.scorseseCooldown = 0;
+    this.monsterAmbush = null;
     this.comboHits = 0;
     this.comboDecayTimer = 0;
     this.hazards = [];
@@ -589,7 +602,58 @@ export class GameEngine {
 
   public registerEgoVote(slot: number, optionIndex: number): void {
     if (this.mode !== 'EGO_CHOICE' || this.egoResolvedOption !== null) return;
-    this.egoVotes[slot] = Math.max(0, Math.min(2, optionIndex));
+    const enc = this.getEgoEncounterDef(this.egoEncounterId);
+    const maxIdx = Math.max(0, (enc?.options.length ?? 4) - 1);
+    this.egoVotes[slot] = Math.max(0, Math.min(maxIdx, optionIndex));
+  }
+
+  public startMonsterAmbush(
+    encounterId: string,
+    archetype: EnemyArchetype,
+    name: string,
+    taunt: string
+  ): void {
+    this.monsterAmbush = { encounterId, archetype, name, taunt };
+    this.mode = 'PLAYING';
+    this.locked = true;
+    this.cameraX = 0;
+    this.lockMinX = 0;
+    this.lockMaxX = VIEW_W;
+    this.stageBannerTimer = 0;
+    this.hazards = [];
+    this.particles = [];
+    this.bubbles = [];
+
+    const players = this.fighters.filter((f) => f.team === 'player');
+    players.forEach((p, idx) => {
+      p.x = 128 + idx * 42;
+      p.y = 266 + (idx % 2) * 24;
+      p.z = 0;
+      p.vx = 0;
+      p.vy = 0;
+      p.vz = 0;
+      p.facing = 1;
+      p.state = 'idle';
+      p.stateTimer = 0;
+      p.invulnTimer = 45;
+    });
+    const boss = this.createEnemyFighter(archetype, 504, 272, true, name);
+    this.fighters = [...players, boss];
+
+    this.screenFlashColor = '#ff1744';
+    this.screenFlashAlpha = 0.5;
+    this.screenShake = 11;
+    this.emitMusic('softee_boss');
+    this.pendingEvents.push({ type: 'sfx', sfx: 'ego_unhinged' });
+    this.bubbles.push({
+      id: this.nextId(),
+      x: boss.x,
+      y: boss.y - 96,
+      text: `${name}: ${taunt}`,
+      timer: 140,
+      maxTimer: 140,
+      color: '#ff2e88',
+    });
   }
 
   public openShop(shopId: string): void {
@@ -964,9 +1028,17 @@ export class GameEngine {
       if (isMultiPlayer) this.egoResultTimer--;
       if ((isMultiPlayer && this.egoResultTimer <= 0) || (p0.pressed & (BTN_ATTACK | BTN_START | BTN_JUMP))) {
         const finishedId = this.egoEncounterId;
+        const resolvedOpt = enc.options[this.egoResolvedOption];
         this.egoEncounterId = null;
         this.egoResolvedOption = null;
-        if (finishedId === 'ego_june') {
+        if (resolvedOpt?.tier === 'seduce' && resolvedOpt.monsterArchetype) {
+          this.startMonsterAmbush(
+            finishedId || 'ego_marcy',
+            resolvedOpt.monsterArchetype,
+            resolvedOpt.monsterName || 'SOHO SUPER-MONSTER',
+            resolvedOpt.monsterTaunt || 'I WILL BITE YOUR HEAD OFF!!'
+          );
+        } else if (finishedId === 'ego_june') {
           this.startFinaleStage(false);
         } else {
           this.mode = 'PLAYING';
@@ -977,15 +1049,16 @@ export class GameEngine {
       return;
     }
 
+    const optCount = enc.options.length;
     // Only count down automatically in multiplayer co-op; solo play gives you unlimited reading time!
     if (isMultiPlayer && this.egoTimer > 0) {
       this.egoTimer--;
     }
     if (p0.pressed & BTN_UP) {
-      this.egoCursor = (this.egoCursor + 2) % 3;
+      this.egoCursor = (this.egoCursor + optCount - 1) % optCount;
       this.pendingEvents.push({ type: 'sfx', sfx: 'pickup' });
     } else if (p0.pressed & BTN_DOWN) {
-      this.egoCursor = (this.egoCursor + 1) % 3;
+      this.egoCursor = (this.egoCursor + 1) % optCount;
       this.pendingEvents.push({ type: 'sfx', sfx: 'pickup' });
     }
 
@@ -993,19 +1066,21 @@ export class GameEngine {
     for (const [slot, inp] of inputs.entries()) {
       if (slot === 0) continue;
       if (inp.pressed & BTN_UP) {
-        this.egoVotes[slot] = ((this.egoVotes[slot] ?? 1) + 2) % 3;
+        this.egoVotes[slot] = ((this.egoVotes[slot] ?? 1) + optCount - 1) % optCount;
       } else if (inp.pressed & BTN_DOWN) {
-        this.egoVotes[slot] = ((this.egoVotes[slot] ?? 1) + 1) % 3;
+        this.egoVotes[slot] = ((this.egoVotes[slot] ?? 1) + 1) % optCount;
       }
     }
 
     if ((p0.pressed & (BTN_ATTACK | BTN_START | BTN_JUMP)) || (isMultiPlayer && this.egoTimer <= 0)) {
       this.egoVotes[0] = this.egoCursor;
-      const counts = [0, 0, 0];
-      for (const v of Object.values(this.egoVotes)) counts[v]++;
+      const counts = new Array<number>(optCount).fill(0);
+      for (const v of Object.values(this.egoVotes)) {
+        if (v >= 0 && v < optCount) counts[v]++;
+      }
       let chosenIdx = this.egoCursor;
       let bestCount = -1;
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < optCount; i++) {
         if (counts[i] >= bestCount) {
           bestCount = counts[i];
           chosenIdx = i;
@@ -1030,6 +1105,12 @@ export class GameEngine {
       } else if (opt.tier === 'unhinged') {
         this.walletCents += 75;
         for (const p of activePlayers) p.panic = p.maxPanic;
+      } else if (opt.tier === 'seduce') {
+        // Kissing her grants full adrenaline Panic for the terrifying Super-Monster fight ahead!
+        for (const p of activePlayers) p.panic = p.maxPanic;
+        this.screenFlashColor = '#ff1744';
+        this.screenFlashAlpha = 0.45;
+        this.screenShake = 8;
       }
 
       this.pendingEvents.push({
@@ -1228,7 +1309,106 @@ export class GameEngine {
     this.comboHits = combatCtx.comboHits;
     this.comboDecayTimer = combatCtx.comboDecayTimer;
 
-    // 3. Check if all players are KO'd with 0 extra lives
+    // 3. CYOA Super-Monster Ambush Outcomes (Head-Bite Nightmare Snapback vs. Secret Shortcut Victory!)
+    if (this.monsterAmbush) {
+      const ambush = this.monsterAmbush;
+      const anyPlayerStanding = players.some((p) => p.state !== 'ko');
+      if (!anyPlayerStanding) {
+        // SHE BIT YOUR HEAD OFF!! Surreal Kafka Nightmare Snapback right back to the SAME street!
+        this.monsterAmbush = null;
+        this.locked = false;
+        this.hazards = [];
+        this.fighters = players;
+        this.walletCents = Math.max(0, this.walletCents - 25);
+        this.screenFlashColor = '#ff1744';
+        this.screenFlashAlpha = 0.65;
+        this.screenShake = 14;
+        this.egoAuditLog.push(`HEAD BITTEN OFF BY ${ambush.name} -> WOKE UP IN SAME SPOT!`);
+        this.pendingEvents.push({ type: 'sfx', sfx: 'ego_unhinged' });
+
+        players.forEach((p, idx) => {
+          p.hp = Math.max(20, Math.round(p.maxHp * 0.55));
+          p.state = 'idle';
+          p.stateTimer = 0;
+          p.z = 0;
+          p.vx = 0;
+          p.vy = 0;
+          p.vz = 0;
+          p.x = 120 + idx * 42;
+          p.y = 266 + (idx % 2) * 24;
+          p.invulnTimer = 95;
+        });
+
+        this.bubbles.push({
+          id: this.nextId(),
+          x: players[0]?.x ?? 160,
+          y: 196,
+          text: `CHOMP!! ${ambush.name} BIT YOUR HEAD OFF!!`,
+          timer: 135,
+          maxTimer: 135,
+          color: '#ff2e88',
+        });
+        this.bubbles.push({
+          id: this.nextId(),
+          x: (players[0]?.x ?? 160) + 12,
+          y: 226,
+          text: 'PAUL: *GASP!!* WAS THAT A NIGHTMARE?! STILL IN THE SAME SPOT (-$0.25)!',
+          timer: 175,
+          maxTimer: 175,
+          color: '#2cf2ff',
+        });
+
+        if (ambush.encounterId === 'ego_june') {
+          this.startFinaleStage(false);
+        } else {
+          this.emitMusic(st.musicTrack);
+        }
+        return;
+      }
+
+      const livingMonsters = this.fighters.filter((f) => f.team === 'enemy' && f.state !== 'ko');
+      if (livingMonsters.length === 0) {
+        // SUPER-MONSTER SLAIN!! SECRET CYOA SHORTCUT BRANCH UNLOCKED!
+        this.monsterAmbush = null;
+        this.locked = false;
+        this.hazards = [];
+        this.walletCents += 150;
+        this.egoMultiplier = Math.min(5.0, +(this.egoMultiplier + 1.0).toFixed(1));
+        this.score += Math.round(10000 * this.egoMultiplier);
+        this.egoAuditLog.push(`SLAYED ${ambush.name} -> SECRET CYOA SHORTCUT!!`);
+        this.screenFlashColor = '#46ff8a';
+        this.screenFlashAlpha = 0.45;
+        this.screenShake = 10;
+        this.pendingEvents.push({ type: 'sfx', sfx: 'stage_clear' });
+
+        for (const p of players) {
+          p.hp = p.maxHp;
+          p.panic = p.maxPanic;
+          p.state = 'victory';
+        }
+        this.bubbles.push({
+          id: this.nextId(),
+          x: players[0]?.x ?? 220,
+          y: 190,
+          text: `SLAIN ${ambush.name}!! +$1.50 & SECRET SHORTCUT UNLOCKED!!`,
+          timer: 180,
+          maxTimer: 180,
+          color: '#46ff8a',
+        });
+
+        if (ambush.encounterId === 'ego_june') {
+          this.startFinaleStage(false);
+          if (this.finale) this.finale.plasterArmor = 4;
+        } else {
+          this.activeWaveIndex = st.waves.length;
+          this.mode = 'STAGE_CLEAR';
+          this.stageClearTimer = 210;
+        }
+        return;
+      }
+    }
+
+    // 3b. Check if all players are KO'd with 0 extra lives
     const alivePlayers = this.fighters.filter((f) => f.team === 'player' && (f.state !== 'ko' || f.lives > 1));
     if (alivePlayers.length === 0) {
       this.mode = 'CONTINUE';

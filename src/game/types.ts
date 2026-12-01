@@ -18,7 +18,13 @@ export type EnemyArchetype =
   | 'boss_kafka_doorman'
   | 'boss_alley_gunman'
   | 'boss_mohawk_queen'
-  | 'boss_gail';
+  | 'boss_gail'
+  | 'monster_marcy'
+  | 'monster_kiki'
+  | 'monster_julie'
+  | 'monster_punk'
+  | 'monster_gail'
+  | 'monster_june';
 
 export type FighterArchetype = PlayableId | EnemyArchetype;
 
@@ -328,8 +334,11 @@ export interface EgoChoiceOption {
   points: number;
   egoBoost: number; // multiplier addition e.g. 0, 0.5, 1.0
   crazyBoost: number; // 0, 1, 2
-  tier: 'safe' | 'spicy' | 'unhinged';
+  tier: 'safe' | 'spicy' | 'unhinged' | 'seduce';
   auditLine: string;
+  monsterArchetype?: EnemyArchetype;
+  monsterName?: string;
+  monsterTaunt?: string;
 }
 
 export interface EgoEncounterDef {
@@ -339,7 +348,7 @@ export interface EgoEncounterDef {
   portrait: 'marcy' | 'kiki' | 'julie' | 'punk_girl' | 'gail' | 'june' | 'lloyd';
   location: string;
   prompt: string;
-  options: [EgoChoiceOption, EgoChoiceOption, EgoChoiceOption];
+  options: EgoChoiceOption[];
 }
 
 export interface ShopItemDef {

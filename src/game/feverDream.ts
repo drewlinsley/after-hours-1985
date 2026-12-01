@@ -278,7 +278,17 @@ export function generateFeverDreamRun(baseStages: StageDef[], seedInput?: number
     const encSpeaker = rng.pick(FEVER_SPEAKERS);
     const encPortrait = rng.pick(FEVER_PORTRAITS);
 
-    const options: [EgoChoiceOption, EgoChoiceOption, EgoChoiceOption] = [
+    const monsterPool = [
+      { arch: 'monster_marcy' as const, name: 'SCAR-WRAITH MARCY', taunt: 'TOUCH THE BURNS, PAUL!!' },
+      { arch: 'monster_kiki' as const, name: 'PLASTER GORGON KIKI', taunt: 'CASTING YOUR SKULL!!' },
+      { arch: 'monster_julie' as const, name: 'BEEHIVE HYDRA JULIE', taunt: 'NOBODY EVER LEAVES ME!!' },
+      { arch: 'monster_punk' as const, name: 'BUZZSAW BANSHEE', taunt: 'TAKING YOUR HEAD OFF!!' },
+      { arch: 'monster_gail' as const, name: 'SOFTEE LEVIATHAN GAIL', taunt: 'SOFT-SERVE DECAPITATION!!' },
+      { arch: 'monster_june' as const, name: 'MATRIARCH JUNE', taunt: 'STAY IN MY ART FOREVER!!' },
+    ];
+    const mPick = monsterPool[i % monsterPool.length];
+
+    const options: EgoChoiceOption[] = [
       {
         label: safePick[0],
         quote: safePick[1],
@@ -311,6 +321,20 @@ export function generateFeverDreamRun(baseStages: StageDef[], seedInput?: number
         crazyBoost: 2,
         tier: 'unhinged',
         auditLine: `DREAM #${seed}: BROKE REALITY AT ${clock}!`,
+      },
+      {
+        label: `KISS ${encSpeaker.split(' ')[0]}!! Lean in for a fever-dream kiss...`,
+        quote: `PAUL: *Kisses ${encSpeaker.split(' ')[0]} in the neon haze...* "WAIT—HER JAW JUST UNHINGED!!"`,
+        responseSpeaker: mPick.name,
+        responseText: `"FOOLISH YUPPIE!! *MUTATES INTO ${mPick.name}* LET ME BITE YOUR HEAD OFF!!"`,
+        points: 6000,
+        egoBoost: 1.0,
+        crazyBoost: 2,
+        tier: 'seduce',
+        auditLine: `DREAM #${seed}: KISSED ${encSpeaker.split(' ')[0]} -> ${mPick.name}!!`,
+        monsterArchetype: mPick.arch,
+        monsterName: mPick.name,
+        monsterTaunt: mPick.taunt,
       },
     ];
 

@@ -105,6 +105,10 @@ export function stepEnemyAI(ctx: CombatContext, crazyAggro: number): void {
   }
 }
 
+function isSuperMonster(arch: string): boolean {
+  return arch.startsWith('monster_');
+}
+
 function stepBossAI(
   ctx: CombatContext,
   boss: Fighter,
@@ -117,6 +121,63 @@ function stepBossAI(
   const distY = Math.abs(dy);
   const hpRatio = boss.hp / boss.maxHp;
   boss.aiPhase = hpRatio < 0.5 ? 2 : 1;
+
+  // CYOA Secret Super-Monster Boss AI (Trait Projectiles + Telegraphed Lethal HEAD-BITE!)
+  if (isSuperMonster(boss.archetype)) {
+    if (boss.aiActionCooldown <= 0) {
+      if (distX > 115 && boss.archetype !== 'monster_punk') {
+        if (boss.archetype === 'monster_marcy') {
+          for (const sy of [-0.9, 0.9]) throwEnemyProjectile(ctx, boss, 'hadouken_orb', 7.4, 18, sy);
+          spawnSpeechBubble(ctx, boss.x, boss.y - 96, 'TOUCH THE BURNS, PAUL!!', '#ff6a24', 72);
+        } else if (boss.archetype === 'monster_kiki') {
+          throwEnemyProjectile(ctx, boss, 'plaster_bagel', 7.4, 20, -0.7);
+          throwEnemyProjectile(ctx, boss, 'scream_sculpture', 6.8, 22, 0.7);
+          spawnSpeechBubble(ctx, boss.x, boss.y - 96, 'CASTING YOUR SKULL!!', '#eef3ff', 72);
+        } else if (boss.archetype === 'monster_julie') {
+          for (const sy of [-1.4, 0, 1.4]) throwEnemyProjectile(ctx, boss, 'coaster_shuriken', 8.0, 16, sy);
+          spawnSpeechBubble(ctx, boss.x, boss.y - 96, 'NOBODY EVER LEAVES ME!!', '#ff2e88', 72);
+        } else if (boss.archetype === 'monster_gail') {
+          for (const sy of [-1.0, 1.0]) throwEnemyProjectile(ctx, boss, 'ice_bomb', 7.6, 20, sy);
+          spawnSpeechBubble(ctx, boss.x, boss.y - 96, 'BRAIN-FREEZE JUSTICE!!', '#2cf2ff', 72);
+        } else if (boss.archetype === 'monster_june') {
+          for (const sy of [-1.2, 0, 1.2]) throwEnemyProjectile(ctx, boss, 'coaster_shuriken', 7.2, 18, sy);
+          spawnSpeechBubble(ctx, boss.x, boss.y - 96, 'STAY INSIDE MY ART!!', '#ffae34', 72);
+        }
+        boss.aiActionCooldown = boss.aiPhase === 2 ? 64 : 88;
+        return;
+      }
+
+      if (distX < 145 && distY < 30) {
+        // Telegraphed Lethal HEAD-BITE LUNGE!! (Jump [K] or move off-lane to dodge!)
+        boss.state = 'windup';
+        boss.stateTimer = boss.aiPhase === 2 ? 20 : 25;
+        boss.vx = 0;
+        boss.vy = 0;
+        boss.aiActionCooldown = boss.aiPhase === 2 ? 68 : 92;
+        spawnSpeechBubble(ctx, boss.x, boss.y - 102, '!! JAW WIDE OPEN — JUMP [K] !!', '#ff1744', 52);
+        ctx.events.push({ type: 'sfx', sfx: 'ego_unhinged' });
+        return;
+      }
+    }
+
+    // Relentless pursuit between attacks
+    const strikeRange = 64;
+    const desiredX = target.x - Math.sign(dx || 1) * (strikeRange - 10);
+    if (distX > strikeRange || distY > 18) {
+      moveTowards(boss, desiredX, target.y, boss.speed * (boss.aiPhase === 2 ? 1.22 : 1.05) * aggroMult);
+    } else if (boss.aiActionCooldown <= 0) {
+      boss.state = 'windup';
+      boss.stateTimer = boss.aiPhase === 2 ? 15 : 19;
+      boss.vx = 0;
+      boss.vy = 0;
+      boss.aiActionCooldown = boss.aiPhase === 2 ? 46 : 64;
+    } else {
+      boss.vx = 0;
+      boss.vy = 0;
+      boss.state = 'idle';
+    }
+    return;
+  }
 
   // Boss-specific signature moves
   if (boss.archetype === 'boss_julie' && distX > 80 && boss.aiActionCooldown <= 0) {
@@ -212,6 +273,32 @@ function stepBossAI(
 function releaseEnemyStrike(ctx: CombatContext, e: Fighter, players: Fighter[]): void {
   if (e.archetype === 'boss_alley_gunman') {
     e.state = 'idle';
+    return;
+  }
+
+  // Super-Monster Lethal HEAD-BITE CHOMP LUNGE!
+  if (isSuperMonster(e.archetype)) {
+    e.state = 'runAttack';
+    e.stateTimer = ATTACK_DATA.runAttack.duration + 4;
+    e.hitIds.clear();
+    e.vx = e.facing * (e.aiPhase === 2 ? 9.8 : 8.4);
+    e.vy = 0;
+    e.speedTrailTimer = 18;
+    ctx.events.push({ type: 'sfx', sfx: 'whoosh_heavy' });
+
+    // Immediate chomp check if a grounded player failed to jump [K] or dodge!
+    for (const p of players) {
+      if (p.state === 'ko' || p.invulnTimer > 0 || p.z >= 18) continue;
+      const inFront = (p.x - e.x) * e.facing >= -16 && Math.abs(p.x - e.x) <= 84;
+      if (inFront && Math.abs(p.y - e.y) <= 28) {
+        const chompDmg = Math.round(e.atk * 2.05);
+        applyDamage(ctx, e, p, chompDmg, e.facing * 7.5, 6.2, true, 8, 'hit_heavy');
+        e.hitIds.add(p.id);
+        spawnHitSparks(ctx, p.x, p.y, 44, true);
+        spawnSpeechBubble(ctx, p.x, p.y - 84, 'CHOMP!! MY HEAD!!', '#ff1744', 65);
+        ctx.screenShake = Math.max(ctx.screenShake, 12);
+      }
+    }
     return;
   }
 

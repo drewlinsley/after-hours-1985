@@ -48,7 +48,7 @@ describe('Difficulty Modes & Fever Dream Story Randomizer', () => {
       expect(runA.cutscenes[st.introCutsceneId]).toBeDefined();
       expect(runA.cutscenes[st.introCutsceneId].panels.length).toBeGreaterThanOrEqual(2);
       expect(runA.egoEncounters[st.egoEncounterId]).toBeDefined();
-      expect(runA.egoEncounters[st.egoEncounterId].options).toHaveLength(3);
+      expect(runA.egoEncounters[st.egoEncounterId].options).toHaveLength(4);
     }
 
     // Two different seeds produce distinct Fever Dream plots/remixes!

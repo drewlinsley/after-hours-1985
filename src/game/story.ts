@@ -231,6 +231,12 @@ const KO_BARKS: Record<string, string[]> = {
   boss_alley_gunman: ['WRONG ALLEY!!'],
   boss_mohawk_queen: ['STILL GOT A PIECE OF YOUR HAIR!!'],
   boss_gail: ['MY MISTER SOFTEE TRUCK!!'],
+  monster_marcy: ['THE BURNS... FADING...!!'],
+  monster_kiki: ['MY PLASTER MASTERPIECE!!'],
+  monster_julie: ['YOU ALWAYS LEAVE ME, PAUL!!'],
+  monster_punk: ['BZZZZT... OUT OF JUICE!!'],
+  monster_gail: ['MY SOFT-SERVE EMPIRE... MELTING!!'],
+  monster_june: ['IS THAT... ALL THERE IS...?!'],
 };
 
 export function pickKoBark(archetype: string): string {

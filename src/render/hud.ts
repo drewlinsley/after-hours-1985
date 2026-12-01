@@ -29,7 +29,10 @@ export function drawArcadeHUD(ctx: CanvasRenderingContext2D, engine: GameEngine)
     const softee = engine.hazards.find((h) => h.kind === 'mister_softee' && h.hp > 0);
     let objText = `GOAL: ${engine.currentStage.objective}`;
     let objColor = '#46ff8a';
-    if (softee) {
+    if (engine.monsterAmbush) {
+      objText = `SECRET MONSTER: SLAY ${engine.monsterAmbush.name} (+$1.50 & SHORTCUT) · JUMP [K] ON HEAD-BITE!`;
+      objColor = Math.floor(engine.tick / 14) % 2 === 0 ? '#ff3355' : '#ffae34';
+    } else if (softee) {
       objText = 'BOSS GOAL: THROW PLASTER BAGELS INTO THE OPEN MISTER SOFTEE WINDOW & BEAT GAIL!';
       objColor = '#ffae34';
     } else if (livingBoss) {

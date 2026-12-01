@@ -135,6 +135,15 @@ export class GameRenderer {
           intensity: 1.0,
           anamorphic: true,
         });
+      } else if (f.archetype.startsWith('monster_')) {
+        lights.push({
+          x: f.x - camX,
+          y: f.y - f.z - 52,
+          radius: f.state === 'windup' ? 210 : 145,
+          color: f.state === 'windup' ? '#ff1744' : '#d938ff',
+          intensity: f.state === 'windup' ? 1.0 : 0.72,
+          anamorphic: true,
+        });
       } else if (f.team === 'player' && heatLevel > 0) {
         lights.push({
           x: f.x - camX,
@@ -236,6 +245,15 @@ export class GameRenderer {
       engine.windowMurderFlash,
       this.bloomEnabled
     );
+
+    // Crimson-Violet Nightmare Wash during a CYOA Seduction Super-Monster Fight!
+    if (engine.monsterAmbush) {
+      ctx.save();
+      const pulse = 0.16 + Math.sin(engine.tick * 0.12) * 0.06;
+      ctx.fillStyle = `rgba(110, 6, 38, ${pulse.toFixed(3)})`;
+      ctx.fillRect(0, 44, VIEW_W, VIEW_H - 44);
+      ctx.restore();
+    }
 
     // Subtle Psychedelic Fever Dream Shimmer Overlay!
     if (engine.feverDream) {
