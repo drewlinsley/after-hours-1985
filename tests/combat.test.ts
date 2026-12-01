@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BTN_ATTACK, BTN_JUMP, BTN_RIGHT, BTN_SPECIAL } from '../src/game/constants';
 import { GameEngine } from '../src/game/engine';
+import { InputManager } from '../src/game/input';
 import type { InputState } from '../src/game/types';
 import { computeFighterPose } from '../src/render/animator';
 
@@ -170,5 +171,24 @@ describe('2.5D Beat-Em-Up Combat Engine', () => {
     const stancePose = computeFighterPose(paul);
     expect(stancePose.frontKnee).toBeLessThan(0);
     expect(Math.abs(stancePose.frontKnee)).toBeLessThan(Math.abs(swingPose.frontKnee));
+  });
+
+  it('merges mobile virtual thumbstick and action buttons with clean edge detection', () => {
+    const input = new InputManager();
+    input.setVirtualStickMask(BTN_RIGHT);
+    input.setVirtualButton(BTN_ATTACK, true);
+
+    const frame1 = input.sample(0);
+    expect(frame1.mask & BTN_RIGHT).toBeTruthy();
+    expect(frame1.pressed & BTN_ATTACK).toBeTruthy();
+
+    // Holding attack next frame should keep mask held without re-firing pressed edge
+    const frame2 = input.sample(0);
+    expect(frame2.mask & BTN_ATTACK).toBeTruthy();
+    expect(frame2.pressed & BTN_ATTACK).toBe(0);
+
+    input.clearVirtual();
+    const frame3 = input.sample(0);
+    expect(frame3.mask).toBe(0);
   });
 });

@@ -17,6 +17,8 @@ export class InputManager {
   private prevMasks: [number, number] = [0, 0];
   private p2LocalEnabled = false;
   private injectedPressed: [number, number] = [0, 0];
+  private virtualStickMask = 0;
+  private virtualButtonMask = 0;
   private onAnyKey?: () => void;
 
   constructor(onAnyKey?: () => void) {
@@ -33,6 +35,23 @@ export class InputManager {
 
   public injectPress(slot: 0 | 1, btn: number): void {
     this.injectedPressed[slot] |= btn;
+  }
+
+  public setVirtualStickMask(mask: number): void {
+    this.virtualStickMask = mask;
+  }
+
+  public setVirtualButton(btn: number, down: boolean): void {
+    if (down) {
+      this.virtualButtonMask |= btn;
+    } else {
+      this.virtualButtonMask &= ~btn;
+    }
+  }
+
+  public clearVirtual(): void {
+    this.virtualStickMask = 0;
+    this.virtualButtonMask = 0;
   }
 
   public attach(target: Window = window): () => void {
@@ -120,6 +139,7 @@ export class InputManager {
       if (k.has('Digit5')) mask |= BTN_COIN;
 
       mask |= this.pollGamepad(0);
+      mask |= this.virtualStickMask | this.virtualButtonMask;
     } else {
       if (this.p2LocalEnabled) {
         if (k.has('ArrowLeft')) mask |= BTN_LEFT;

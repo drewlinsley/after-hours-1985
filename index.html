@@ -2,7 +2,13 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>AFTER HOURS (1985) — Neo-Noir SoHo Arcade Brawler</title>
     <link
       rel="icon"
@@ -39,6 +45,33 @@
         </div>
       </main>
 
+      <!-- Mobile / Touch Virtual Arcade Controls (Portrait Deck & Landscape Translucent Overlay) -->
+      <section id="touch-controls" class="touch-controls" aria-label="Touch Arcade Controls">
+        <div class="touch-utility-bar">
+          <button class="touch-pill" data-touch-btn="start">START</button>
+          <button class="touch-pill" data-touch-btn="pause">PAUSE</button>
+          <button class="touch-pill gold" data-touch-btn="coin">COIN</button>
+          <button id="btn-touch-online" class="touch-pill accent">CO-OP</button>
+          <button id="btn-touch-mute" class="touch-pill">AUDIO</button>
+        </div>
+        <div class="touch-pad-row">
+          <div id="touch-stick" class="touch-stick" role="application" aria-label="Movement Stick">
+            <div class="stick-ring"></div>
+            <span class="stick-arrow up">▲</span>
+            <span class="stick-arrow down">▼</span>
+            <span class="stick-arrow left">◀</span>
+            <span class="stick-arrow right">▶</span>
+            <div id="touch-knob" class="stick-knob"></div>
+          </div>
+          <div class="touch-buttons">
+            <button class="t-btn t-panic" data-touch-btn="special"><span>PANIC</span></button>
+            <button class="t-btn t-dash" data-touch-btn="dash"><span>DASH</span></button>
+            <button class="t-btn t-atk" data-touch-btn="attack"><span>ATK</span></button>
+            <button class="t-btn t-jmp" data-touch-btn="jump"><span>JMP</span></button>
+          </div>
+        </div>
+      </section>
+
       <footer class="cabinet-controls" aria-label="Cabinet Controls">
         <div class="ctrl-group">
           <button id="btn-online" class="cab-btn accent" title="Host or Join 2-4P Online Web Co-op">ONLINE CO-OP</button>
@@ -54,6 +87,7 @@
             <span>VOL</span>
             <input id="input-volume" type="range" min="0" max="100" value="85" />
           </label>
+          <button id="btn-touch-toggle" class="cab-btn" title="Toggle On-Screen Touch Gamepad">TOUCH</button>
           <button id="btn-help" class="cab-btn" title="Show Controls & Moves">MOVES</button>
           <button id="btn-fs" class="cab-btn" title="Toggle Fullscreen">FULLSCREEN</button>
         </div>

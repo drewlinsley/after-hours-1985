@@ -8,6 +8,7 @@ import { InputManager } from './game/input';
 import type { InputState, NetGameEvent, PlayableId } from './game/types';
 import { MultiplayerClient } from './net/client';
 import { GameRenderer } from './render/renderer';
+import { initTouchControls } from './ui/touchControls';
 
 const HIGHSCORE_KEY = 'after_hours_1985_highscore';
 
@@ -268,8 +269,46 @@ function bootstrap(): void {
 
   const inputVol = document.getElementById('input-volume') as HTMLInputElement | null;
   inputVol?.addEventListener('input', () => {
-    synth.unlock();
+    ensureAudioStarted();
     synth.setMasterVolume(Number(inputVol.value) / 100);
+  });
+
+  // Mobile / Touch Virtual Gamepad + Utility Pills
+  const touchHandle = initTouchControls(input, ensureAudioStarted, () => {
+    if (engine.mode === 'PLAYING' || engine.mode === 'FINALE') {
+      engine.paused = !engine.paused;
+    }
+  });
+
+  const btnTouchToggle = document.getElementById('btn-touch-toggle');
+  const syncTouchBtn = () => {
+    if (!btnTouchToggle) return;
+    const on = touchHandle.isVisible();
+    btnTouchToggle.classList.toggle('active', on);
+    btnTouchToggle.textContent = on ? 'TOUCH: ON' : 'TOUCH';
+  };
+  syncTouchBtn();
+  btnTouchToggle?.addEventListener('click', () => {
+    touchHandle.setVisible(!touchHandle.isVisible());
+    syncTouchBtn();
+  });
+
+  document.getElementById('btn-touch-online')?.addEventListener('click', () => {
+    ensureAudioStarted();
+    onlineModal.classList.remove('hidden');
+  });
+
+  const btnTouchMute = document.getElementById('btn-touch-mute');
+  btnTouchMute?.addEventListener('click', () => {
+    ensureAudioStarted();
+    const next = !(synth.musicEnabled || synth.sfxEnabled);
+    synth.setMusicEnabled(next);
+    synth.setSfxEnabled(next);
+    btnMusic.classList.toggle('active', next);
+    btnMusic.textContent = `MUSIC: ${next ? 'ON' : 'OFF'}`;
+    btnSfx.classList.toggle('active', next);
+    btnSfx.textContent = `SFX: ${next ? 'ON' : 'OFF'}`;
+    if (btnTouchMute) btnTouchMute.textContent = next ? 'AUDIO' : 'MUTED';
   });
 
   document.getElementById('btn-fs')?.addEventListener('click', () => {
@@ -337,7 +376,8 @@ function bootstrap(): void {
       engine.mode === 'STAGE_CLEAR' ||
       engine.mode === 'CONTINUE' ||
       engine.mode === 'GAME_OVER' ||
-      engine.mode === 'ENDING'
+      engine.mode === 'ENDING' ||
+      (engine.mode === 'FINALE' && engine.finale?.seated)
     ) {
       input.injectPress(0, BTN_ATTACK);
     }
