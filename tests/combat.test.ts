@@ -247,25 +247,36 @@ describe('2.5D Beat-Em-Up Combat Engine', () => {
     kiki.invulnTimer = 0;
     const kikiStartHp = kiki.hp;
 
-    // Trigger FORWARD + SPECIAL -> Kafka Hadouken orb + selfishly blasts co-op partner Kiki!
-    stepFrames(engine, 10, { mask: BTN_RIGHT | BTN_SPECIAL, pressed: BTN_SPECIAL });
+    // 1. Quarter-Circle Forward (DOWN -> RIGHT + ATTACK) -> Kafka Hadouken Fireball + selfishly blasts co-op partner Kiki!
+    stepFrames(engine, 3, { mask: BTN_DOWN, pressed: BTN_DOWN });
+    stepFrames(engine, 3, { mask: BTN_RIGHT, pressed: BTN_RIGHT });
+    stepFrames(engine, 8, { mask: BTN_RIGHT | BTN_ATTACK, pressed: BTN_ATTACK });
     expect(engine.props.some((p) => p.kind === 'hadouken_orb')).toBe(true);
     expect(kiki.hp).toBeLessThan(kikiStartHp);
 
-    // Trigger UP + SPECIAL -> Yuppie Shoryuken!
-    paul.state = 'idle';
-    paul.stateTimer = 0;
-    paul.panic = 100;
-    stepFrames(engine, 2, { mask: BTN_UP | BTN_SPECIAL, pressed: BTN_SPECIAL });
-    expect(paul.state).toBe('shoryuken');
-
-    // Trigger DOWN + SPECIAL -> Midnight Hurricane Kick!
+    // 2. Classic Dragon Punch (RIGHT -> DOWN -> RIGHT + ATTACK) -> Yuppie Shoryuken Uppercut!
     paul.state = 'idle';
     paul.stateTimer = 0;
     paul.z = 0;
     paul.vz = 0;
+    paul.facing = 1;
     paul.panic = 100;
-    stepFrames(engine, 2, { mask: BTN_DOWN | BTN_SPECIAL, pressed: BTN_SPECIAL });
+    stepFrames(engine, 2, { mask: BTN_RIGHT, pressed: BTN_RIGHT });
+    stepFrames(engine, 2, { mask: BTN_DOWN, pressed: BTN_DOWN });
+    stepFrames(engine, 2, { mask: BTN_RIGHT, pressed: BTN_RIGHT });
+    stepFrames(engine, 2, { mask: BTN_RIGHT | BTN_ATTACK, pressed: BTN_ATTACK });
+    expect(paul.state).toBe('shoryuken');
+
+    // 3. Quarter-Circle Back (DOWN -> LEFT + JUMP) -> Midnight Hurricane Kick!
+    paul.state = 'idle';
+    paul.stateTimer = 0;
+    paul.z = 0;
+    paul.vz = 0;
+    paul.facing = 1;
+    paul.panic = 100;
+    stepFrames(engine, 2, { mask: BTN_DOWN, pressed: BTN_DOWN });
+    stepFrames(engine, 2, { mask: BTN_LEFT, pressed: BTN_LEFT });
+    stepFrames(engine, 2, { mask: BTN_LEFT | BTN_JUMP, pressed: BTN_JUMP });
     expect(paul.state).toBe('tatsumaki');
   });
 

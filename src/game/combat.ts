@@ -240,6 +240,45 @@ export function triggerThrowProp(ctx: CombatContext, f: Fighter): boolean {
   return true;
 }
 
+/**
+ * True Street Fighter / Mortal Kombat directional command-motion matcher!
+ * Handles beat-'em-up facing cleanly (since walking left/right flips facing):
+ *   - 'L' / 'R' = absolute left / right
+ *   - 'D' / 'U' = down / up
+ */
+function matchRawMotion(
+  history: Array<{ x: -1 | 0 | 1; y: -1 | 0 | 1 }>,
+  sequence: Array<'L' | 'R' | 'D' | 'U'>,
+  windowFrames = 22
+): boolean {
+  const slice = history.slice(-windowFrames);
+  let seqIdx = 0;
+  for (const sample of slice) {
+    const want = sequence[seqIdx];
+    const hit =
+      (want === 'L' && sample.x === -1) ||
+      (want === 'R' && sample.x === 1) ||
+      (want === 'D' && sample.y === 1) ||
+      (want === 'U' && sample.y === -1);
+    if (hit) {
+      seqIdx++;
+      if (seqIdx >= sequence.length) return true;
+    }
+  }
+  return false;
+}
+
+function recordDirHistory(f: Fighter, moveX: number, moveY: number): Array<{ x: -1 | 0 | 1; y: -1 | 0 | 1 }> {
+  if (!f.dirHistory) f.dirHistory = [];
+  const x = (moveX > 0 ? 1 : moveX < 0 ? -1 : 0) as -1 | 0 | 1;
+  const y = (moveY > 0 ? 1 : moveY < 0 ? -1 : 0) as -1 | 0 | 1;
+  f.dirHistory.push({ x, y });
+  if (f.dirHistory.length > 28) {
+    f.dirHistory.shift();
+  }
+  return f.dirHistory;
+}
+
 export function applyPlayerInput(ctx: CombatContext, f: Fighter, input: InputState): void {
   if (f.state === 'ko' || f.state === 'hurt' || f.state === 'knockdown' || f.state === 'getup' || f.state === 'grabbed') {
     return;
@@ -248,6 +287,7 @@ export function applyPlayerInput(ctx: CombatContext, f: Fighter, input: InputSta
   const { mask, pressed } = input;
   const moveX = (mask & BTN_RIGHT ? 1 : 0) - (mask & BTN_LEFT ? 1 : 0);
   const moveY = (mask & BTN_DOWN ? 1 : 0) - (mask & BTN_UP ? 1 : 0);
+  const history = recordDirHistory(f, moveX, moveY);
 
   // Grabbed-enemy handling (Double Dragon / TMNT knees + directional bowling throw!)
   if (f.state === 'grabHold') {
@@ -294,35 +334,27 @@ export function applyPlayerInput(ctx: CombatContext, f: Fighter, input: InputSta
     return;
   }
 
-  // Track Street Fighter quarter-circle motion buffer (Down -> Forward -> Attack = HADOUKEN!)
-  if ((f.motionDownTimer ?? 0) > 0) f.motionDownTimer!--;
-  if ((f.motionFwdTimer ?? 0) > 0) f.motionFwdTimer!--;
-  if (mask & BTN_DOWN) {
-    f.motionDownTimer = 16;
-  }
-  if (moveX !== 0 && (f.motionDownTimer ?? 0) > 0) {
-    f.facing = moveX > 0 ? 1 : -1;
-    f.motionFwdTimer = 14;
-  }
-
-  // Allow combo input buffering AND instant direction pivoting mid-combo!
+  // Allow combo input buffering, instant direction pivoting mid-combo, AND Street Fighter special cancels!
   if (isAttackState(f.state)) {
     if (moveX !== 0 && (f.state === 'attack1' || f.state === 'attack2' || f.state === 'attack3')) {
       f.bufferedTurnDir = moveX > 0 ? 1 : -1;
-      // Even during the late recovery frames of the punch, let the player pivot immediately!
       if (f.stateTimer <= 5) {
         f.facing = f.bufferedTurnDir;
       }
     }
     if (pressed & BTN_ATTACK && (f.state === 'attack1' || f.state === 'attack2' || f.state === 'attack3')) {
+      // Allow special-canceling mid-combo into Shoryuken, Hurricane, or Hadouken!
+      if (tryCommandPowerMove(ctx, f, history, 'attack')) return;
       f.attackBuffered = true;
       if (moveX !== 0) {
         f.bufferedTurnDir = moveX > 0 ? 1 : -1;
       }
     }
-    // Allow Street Fighter Power Move / Panic Special cancel right out of punches!
+    if (pressed & BTN_JUMP && (f.state === 'attack1' || f.state === 'attack2' || f.state === 'attack3')) {
+      if (tryCommandPowerMove(ctx, f, history, 'jump')) return;
+    }
     if (pressed & BTN_SPECIAL && f.state !== 'special' && f.state !== 'hadouken' && f.state !== 'shoryuken' && f.state !== 'tatsumaki') {
-      tryPowerMoveOrSpecial(ctx, f, moveX, moveY);
+      tryPanicSpecial(ctx, f);
     }
     return;
   }
@@ -359,14 +391,16 @@ export function applyPlayerInput(ctx: CombatContext, f: Fighter, input: InputSta
     return;
   }
 
-  // Street Fighter / MK Power Moves & Panic Special!
-  // ↑ + SPECIAL = SHORYUKEN! | ↓ + SPECIAL = HURRICANE KICK! | ←/→ + SPECIAL = HADOUKEN! | Neutral SPECIAL = PANIC BLAST!
+  // Panic Blast (Special button OR classic Attack + Jump together!)
   if ((pressed & BTN_SPECIAL) || ((pressed & BTN_ATTACK) && (pressed & BTN_JUMP))) {
-    if (tryPowerMoveOrSpecial(ctx, f, moveX, moveY)) return;
+    if (tryPanicSpecial(ctx, f)) return;
   }
 
-  // Jump
+  // Jump (OR Quarter-Circle Back ↓ ← + Jump/Kick = MIDNIGHT HURRICANE KICK!)
   if (pressed & BTN_JUMP) {
+    if (!f.heldPropId && tryCommandPowerMove(ctx, f, history, 'jump')) {
+      return;
+    }
     const wasRunning = f.state === 'run' || (mask & BTN_DASH) !== 0;
     f.state = 'jump';
     f.stateTimer = 0;
@@ -377,16 +411,14 @@ export function applyPlayerInput(ctx: CombatContext, f: Fighter, input: InputSta
     return;
   }
 
-  // Attack / Pickup / Throw / Quarter-Circle Hadouken!
+  // Attack / Pickup / Throw / Authentic Street Fighter Command Motions!
   if (pressed & BTN_ATTACK) {
+    // Check authentic Street Fighter / MK motions BEFORE flipping facing on single-frame moveX!
+    if (!f.heldPropId && tryCommandPowerMove(ctx, f, history, 'attack')) {
+      return;
+    }
     if (moveX !== 0) {
       f.facing = moveX > 0 ? 1 : -1;
-    }
-    // Classic Street Fighter Quarter-Circle ↓ ↘ → + PUNCH = KAFKA HADOUKEN!!
-    if (!f.heldPropId && (f.motionFwdTimer ?? 0) > 0 && (f.panic >= 20 || f.hp > 18)) {
-      f.motionFwdTimer = 0;
-      f.motionDownTimer = 0;
-      if (triggerHadouken(ctx, f)) return;
     }
     if (f.heldPropId) {
       triggerThrowProp(ctx, f);
@@ -471,18 +503,63 @@ export function startComboAttack(ctx: CombatContext, f: Fighter, step: number): 
   ctx.events.push({ type: 'sfx', sfx: clamped === 4 ? 'whoosh_heavy' : 'whoosh' });
 }
 
-export function tryPowerMoveOrSpecial(ctx: CombatContext, f: Fighter, moveX: number, moveY: number): boolean {
-  if (moveX !== 0) f.facing = moveX > 0 ? 1 : -1;
-  if (moveY < 0) {
+/**
+ * Evaluate true Street Fighter / Mortal Kombat command motions!
+ * Works reliably in 2.5D beat-'em-ups regardless of facing flips:
+ *   1. YUPPIE SHORYUKEN (Rising Dragon Uppercut):  R->D->R + J  OR  L->D->L + J  OR  D->U + J
+ *   2. MIDNIGHT HURRICANE (Spinning Tatsumaki):    D->L + K     OR  D->R + K
+ *   3. KAFKA HADOUKEN (Blazing Energy Fireball):   D->R + J     OR  D->L + J
+ */
+export function tryCommandPowerMove(
+  ctx: CombatContext,
+  f: Fighter,
+  history: Array<{ x: -1 | 0 | 1; y: -1 | 0 | 1 }>,
+  button: 'attack' | 'jump'
+): boolean {
+  if (button === 'jump') {
+    // Quarter-Circle + Jump/Kick = MIDNIGHT HURRICANE KICK!
+    if (matchRawMotion(history, ['D', 'L'], 20)) {
+      f.facing = -1;
+      f.dirHistory = [];
+      return triggerTatsumaki(ctx, f);
+    }
+    if (matchRawMotion(history, ['D', 'R'], 20)) {
+      f.facing = 1;
+      f.dirHistory = [];
+      return triggerTatsumaki(ctx, f);
+    }
+    return false;
+  }
+
+  // 1. Dragon Punch (R->D->R or L->D->L + ATK) OR MK Rising Uppercut (D->U + ATK) = YUPPIE SHORYUKEN!
+  if (matchRawMotion(history, ['R', 'D', 'R'], 24)) {
+    f.facing = 1;
+    f.dirHistory = [];
     return triggerShoryuken(ctx, f);
   }
-  if (moveY > 0) {
-    return triggerTatsumaki(ctx, f);
+  if (matchRawMotion(history, ['L', 'D', 'L'], 24)) {
+    f.facing = -1;
+    f.dirHistory = [];
+    return triggerShoryuken(ctx, f);
   }
-  if (moveX !== 0) {
+  if (matchRawMotion(history, ['D', 'U'], 18)) {
+    f.dirHistory = [];
+    return triggerShoryuken(ctx, f);
+  }
+
+  // 2. Quarter-Circle + Attack (D->R or D->L + ATK) = KAFKA HADOUKEN FIREBALL!
+  if (matchRawMotion(history, ['D', 'R'], 18)) {
+    f.facing = 1;
+    f.dirHistory = [];
     return triggerHadouken(ctx, f);
   }
-  return tryPanicSpecial(ctx, f);
+  if (matchRawMotion(history, ['D', 'L'], 18)) {
+    f.facing = -1;
+    f.dirHistory = [];
+    return triggerHadouken(ctx, f);
+  }
+
+  return false;
 }
 
 export function triggerHadouken(ctx: CombatContext, f: Fighter): boolean {
@@ -559,6 +636,24 @@ export function triggerShoryuken(ctx: CombatContext, f: Fighter): boolean {
   ctx.events.push({ type: 'sfx', sfx: 'whoosh_heavy' });
   ctx.events.push({ type: 'sfx', sfx: 'special_blast' });
 
+  // Blazing flame pillar sparks for Yuppie Shoryuken!
+  for (let i = 0; i < 14; i++) {
+    ctx.particles.push({
+      x: f.x + f.facing * 12 + (Math.random() - 0.5) * 14,
+      y: f.y,
+      z: 18 + i * 5,
+      vx: f.facing * (1.2 + Math.random() * 2),
+      vy: (Math.random() - 0.5) * 1.2,
+      vz: 4 + Math.random() * 4,
+      size: 4 + Math.random() * 2,
+      color: i % 2 === 0 ? '#ffe55c' : '#ff2e63',
+      alpha: 1,
+      life: 20,
+      maxLife: 20,
+      kind: 'spark',
+    });
+  }
+
   spawnSpeechBubble(
     ctx,
     f.x,
@@ -589,6 +684,20 @@ export function triggerTatsumaki(ctx: CombatContext, f: Fighter): boolean {
   f.speedTrailTimer = 26;
   ctx.screenShake = Math.max(ctx.screenShake, 5);
   ctx.events.push({ type: 'sfx', sfx: 'whoosh_heavy' });
+  ctx.particles.push({
+    x: f.x,
+    y: f.y,
+    z: 26,
+    vx: 0,
+    vy: 0,
+    vz: 0,
+    size: 14,
+    color: '#ff2e88',
+    alpha: 0.95,
+    life: 20,
+    maxLife: 20,
+    kind: 'ring',
+  });
 
   spawnSpeechBubble(ctx, f.x, f.y - 76, 'MIDNIGHT HURRICANE!!', '#ff2e88', 66);
   return true;

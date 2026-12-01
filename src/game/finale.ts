@@ -97,6 +97,18 @@ export function stepFinale(
   st.timer++;
   let bonusScore = 0;
 
+  // Always tick player animations, hit-flash decay, and brief attack states during Finale!
+  for (const p of players) {
+    p.animTime += 1 / 60;
+    if (p.flashTimer > 0) p.flashTimer--;
+    if (p.stateTimer > 0) {
+      p.stateTimer--;
+      if (p.stateTimer === 0 && (p.state === 'attack1' || p.state === 'attack2')) {
+        p.state = 'idle';
+      }
+    }
+  }
+
   if (st.phase === 'basement_freeze') {
     // Keep all players coated in George Segal white papier-mache!
     for (const p of players) {
@@ -244,7 +256,9 @@ export function stepFinale(
         st.cameraZoom = 1;
         bubbles.length = 0;
         players.forEach((p, idx) => {
-          p.plasterCoat = 0.25; // Dusty white plaster remnants!
+          p.plasterCoat = 0.22; // Subtle dusty plaster smudges on normal rumpled suit!
+          p.flashTimer = 0;
+          p.invulnTimer = 0;
           p.wearStage = 3;
           p.x = 76 + idx * 36;
           p.y = 278 + (idx % 2) * 18;
@@ -254,6 +268,7 @@ export function stepFinale(
           p.vz = 0;
           p.facing = 1;
           p.state = 'idle';
+          p.stateTimer = 0;
         });
         events.push({ type: 'music', music: 'mozart' });
       }
@@ -313,11 +328,13 @@ export function stepFinale(
         }
       }
 
-      // Body-slam the rattling rear van doors (x >= 455)!
+      // Body-slam the rattling rear van doors (x >= 435)!
       if ((inp.pressed & BTN_ATTACK) && p.x >= 435) {
         const dmg = potholeActive ? 22 : 13;
         st.doorHp = Math.max(0, st.doorHp - dmg);
         bonusScore += potholeActive ? 350 : 150;
+        p.state = 'attack2';
+        p.stateTimer = 10;
         p.vx = -4;
         events.push({ type: 'sfx', sfx: 'hit_heavy' });
         events.push({ type: 'shake', intensity: potholeActive ? 8 : 4 });

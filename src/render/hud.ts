@@ -59,7 +59,7 @@ export function drawArcadeHUD(ctx: CanvasRenderingContext2D, engine: GameEngine)
     ctx.strokeRect(42, 76, 556, 62);
     drawPixelText(ctx, `${engine.currentStage.clock}  ·  ${engine.currentStage.title}`, VIEW_W / 2, 84, 2, '#ffae34', 'center', '#05060f');
     drawPixelText(ctx, engine.currentStage.objective, VIEW_W / 2, 108, 1, '#46ff8a', 'center', '#05060f');
-    drawPixelText(ctx, 'POWER MOVES: FWD+L HADOUKEN · UP+L SHORYUKEN · DOWN+L HURRICANE (HITS CO-OP!)', VIEW_W / 2, 123, 1, '#2cf2ff', 'center', null);
+    drawPixelText(ctx, 'SF MOVES: DOWN,FWD+J FIREBALL · FWD,DOWN,FWD+J UPPERCUT · DOWN,BACK+K HURRICANE', VIEW_W / 2, 123, 1, '#2cf2ff', 'center', null);
     ctx.restore();
   }
 
@@ -196,13 +196,13 @@ export function drawArcadeHUD(ctx: CanvasRenderingContext2D, engine: GameEngine)
     }
   }
 
-  // Subtle Persistent Power-Move Hint Pill at bottom-left (when no boss bar covers it)
+  // Subtle Persistent Street Fighter Command-Move Hint Pill at bottom-left
   if (engine.mode === 'PLAYING' && bosses.length === 0 && !softee) {
-    ctx.fillStyle = 'rgba(6, 8, 18, 0.76)';
-    ctx.fillRect(8, VIEW_H - 17, 396, 13);
+    ctx.fillStyle = 'rgba(6, 8, 18, 0.78)';
+    ctx.fillRect(8, VIEW_H - 17, 456, 13);
     drawPixelText(
       ctx,
-      'POWER MOVES: FWD+L HADOUKEN · UP+L SHORYUKEN · DOWN+L HURRICANE',
+      'SF MOVES: D,FWD+J FIREBALL · D,UP+J SHORYUKEN · D,BACK+K HURRICANE',
       14,
       VIEW_H - 14,
       1,

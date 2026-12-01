@@ -138,8 +138,7 @@ export interface Fighter {
   speedTrailTimer: number;
   koFadeTimer: number;
   bufferedTurnDir?: -1 | 0 | 1;
-  motionDownTimer?: number;
-  motionFwdTimer?: number;
+  dirHistory?: Array<{ x: -1 | 0 | 1; y: -1 | 0 | 1 }>;
 }
 
 export interface Prop {

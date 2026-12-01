@@ -62,5 +62,12 @@ describe('Playable Stage 7 Finale — The George Segal Escape & 9:00 AM', () => 
 
     expect(f.caughtTimer).toBeGreaterThan(0);
     expect(f.plasterArmor).toBe(armorBefore - 1);
+    expect(paul.flashTimer).toBeGreaterThan(0);
+
+    // Ensure flashTimer decays cleanly back to 0 during finale (preventing permanent white-flash Paul bug!)
+    for (let i = 0; i < 30; i++) {
+      engine.step(new Map([[0, { mask: 0, pressed: 0 }]]));
+    }
+    expect(paul.flashTimer).toBe(0);
   });
 });
